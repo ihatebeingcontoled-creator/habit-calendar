@@ -15642,6 +15642,8 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
       <div class="pcr-h"><span>CPU</span><span class="pcr-mut" id="pcrCpuNote"></span></div>
       <div class="pcr-line" style="margin-top:10px"><span>Current usage</span><b id="pcrUse">&ndash;</b></div>
       <div class="pcr-meter"><i id="pcrUseBar"></i></div>
+      <div class="pcr-line" style="margin-top:12px"><span>RAM usage</span><b id="pcrRam">&ndash;</b></div>
+      <div class="pcr-meter"><i id="pcrRamBar"></i></div>
       <div class="pcr-line" id="pcrRowCo"><span>Limit CPU</span><label class="pcr-sw"><input type="checkbox" id="pcrCo"><i></i></label></div>
       <div class="pcr-line" id="pcrRowC" style="margin-top:6px"><span>Target (limit)</span><b id="pcrCapNum">100%</b></div>
       <input type="range" class="pcr-range" id="pcrCap" min="1" max="100" step="1" value="100">
@@ -15653,6 +15655,19 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
       <div class="pcr-line" id="pcrRowT" style="margin-top:6px"><span>They stay off until</span><b id="pcrThNum">70&deg;C</b></div>
       <input type="range" class="pcr-range" id="pcrTh" min="65" max="85" step="1" value="70">
       <div class="pcr-note">Above that temperature the fans start by themselves, so they can never be stuck off on a hot PC.</div>
+      <div class="pcr-line" id="pcrRowFm" style="margin-top:14px"><span>Set fan speed</span><label class="pcr-sw"><input type="checkbox" id="pcrFm"><i></i></label></div>
+      <div class="pcr-line" id="pcrRowFs" style="margin-top:6px"><span>Speed</span><b id="pcrFsNum">50%</b></div>
+      <input type="range" class="pcr-range" id="pcrFs" min="0" max="100" step="1" value="50">
+      <div class="pcr-note">Holds the fans at this speed. Above about 78&deg;C they speed up by themselves, so it can never overheat. SAFE puts the normal fans back.</div>
+    </div>
+
+    <div class="pcr-card" id="pcrCardEm">
+      <div class="pcr-h"><span>Emergency level</span><span class="pcr-mut">what EMERGENCY does</span></div>
+      <div class="pcr-line" style="margin-top:10px"><span>CPU limit</span><b id="pcrEmNum">30%</b></div>
+      <input type="range" class="pcr-range" id="pcrEmC" min="1" max="100" step="1" value="30">
+      <div class="pcr-line" style="margin-top:8px"><span>Lock GPU clocks (lowest)</span><label class="pcr-sw"><input type="checkbox" id="pcrEmG"><i></i></label></div>
+      <div class="pcr-line"><span>Turn fans off</span><label class="pcr-sw"><input type="checkbox" id="pcrEmF"><i></i></label></div>
+      <div class="pcr-note">Saved on this phone. It takes effect the next time you press EMERGENCY. SAFE always puts everything back to normal.</div>
     </div>
 
     <div class="pcr-card" id="pcrCardFi">
@@ -15681,7 +15696,10 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 
   var isOpen = false, timer = 0, openedAt = 0, fastUntil = 0;
   var tele = null, st = { teleAge: null, seq: 0, ack: 0, ackMs: 0 };
-  var draft = { co: 0, c: 100, f: 0, t: 70, b: 0, k1: 0, k2: 0 };
+  var draft = { co: 0, c: 100, f: 0, t: 70, b: 0, k1: 0, k2: 0, fm: 0, fs: 50 };
+  var emg = { e: 30, g: 1, f: 1 };         // what EMERGENCY does (kept on this phone)
+  try { var sv = JSON.parse(localStorage.getItem('pcrEmg') || 'null'); if (sv) { emg.e = Math.max(1, Math.min(100, +sv.e || 30)); emg.g = sv.g === 0 ? 0 : 1; emg.f = sv.f === 0 ? 0 : 1; } } catch (e) {}
+  function saveEmg() { try { localStorage.setItem('pcrEmg', JSON.stringify(emg)); } catch (e) {} }
   var touched = {};                       // field name -> true while you changed it and have not sent it yet
   var holdSeq = 0, holdUntil = 0;         // after a send the screen keeps what you sent until the PC reports it
   var sent = null;                        // the last thing sent: { seq, tap, rtt, at }
@@ -15694,14 +15712,14 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 
   /* ---------- what the PC currently is (baseline for "what would change") ---------- */
   function base() {
-    return tele ? { co: tele.co ? 1 : 0, c: tele.c, f: tele.f ? 1 : 0, t: tele.th, b: tele.bk ? 1 : 0 } : { co: 0, c: 100, f: 0, t: 70, b: 0 };
+    return tele ? { co: tele.co ? 1 : 0, c: tele.c, f: tele.f ? 1 : 0, t: tele.th, b: tele.bk ? 1 : 0, fm: tele.fm ? 1 : 0, fs: tele.fm ? tele.fs : 50 } : { co: 0, c: 100, f: 0, t: 70, b: 0, fm: 0, fs: 50 };
   }
   function changed(k) {
     if (k === 'k1' || k === 'k2') return !!draft[k];
     return !!touched[k] && draft[k] !== base()[k];
   }
   function pending() {
-    var n = 0, ks = ['co', 'c', 'f', 't', 'b', 'k1', 'k2'];
+    var n = 0, ks = ['co', 'c', 'f', 't', 'b', 'k1', 'k2', 'fm', 'fs'];
     for (var i = 0; i < ks.length; i++) if (changed(ks[i])) n++;
     return n;
   }
@@ -15742,6 +15760,9 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     var u = tele ? tele.u : null;
     $('pcrUse').textContent = u == null ? '–' : u + '%';
     $('pcrUseBar').style.width = (u == null ? 0 : u) + '%';
+    var rp = tele && tele.r != null ? tele.r : null;
+    $('pcrRam').textContent = rp == null ? '\u2013' : rp + '%' + (tele.rt ? '  \u00b7  ' + tele.ru + ' / ' + tele.rt + ' GB' : '');
+    $('pcrRamBar').style.width = (rp == null ? 0 : rp) + '%';
     $('pcrCo').checked = !!draft.co;
     setRange($('pcrCap'), draft.c, 1, 100);
     $('pcrCap').disabled = !draft.co;
@@ -15753,7 +15774,12 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     setRange($('pcrTh'), draft.t, 65, 85);
     $('pcrTh').disabled = !draft.f;
     $('pcrThNum').textContent = draft.t + '°C';
-    $('pcrFanNote').textContent = !tele ? '' : tele.ok ? (tele.f ? 'now: OFF' : 'now: normal') : 'fan control not available';
+    $('pcrFm').checked = !!draft.fm;
+    setRange($('pcrFs'), draft.fs, 0, 100);
+    $('pcrFs').disabled = !draft.fm;
+    $('pcrFsNum').textContent = draft.fm ? draft.fs + '%' : 'normal';
+    $('pcrRowFm').classList.toggle('chg', changed('fm')); $('pcrRowFs').classList.toggle('chg', changed('fs'));
+    $('pcrFanNote').textContent = !tele ? '' : tele.ok ? (tele.fm ? 'now: ' + tele.fs + '%' : tele.f ? 'now: OFF' : 'now: normal') : 'fan control not available';
 
     // Fisch bot
     var fi = !!(tele && tele.fi);
@@ -15772,6 +15798,7 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 
     // banners
     $('pcrFlagEm').classList.toggle('show', !!(tele && tele.em));
+    $('pcrFlagEm').textContent = 'Emergency is ON: CPU limited to ' + (tele && tele.c ? tele.c : emg.e) + '%' + (emg.g ? ', GPU clocks lowest' : '') + (emg.f ? ', fans off' : '') + '. Press SAFE to undo.';
     $('pcrFlagAd').classList.toggle('show', !!(tele && tele.ad === 0));
 
     var n = pending();
@@ -15804,6 +15831,8 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
       if (!touched.co) draft.co = tele.co ? 1 : 0;
       if (!touched.c) draft.c = tele.c;
       if (!touched.f) draft.f = tele.f ? 1 : 0;
+      if (!touched.fm) draft.fm = tele.fm ? 1 : 0;
+      if (!touched.fs) draft.fs = tele.fm ? tele.fs : 50;
       if (!touched.t) draft.t = tele.th;
       if (!touched.b) draft.b = tele.bk ? 1 : 0;
     }
@@ -15814,7 +15843,7 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     clearTimeout(timer);
     if (!isOpen || document.hidden) return;
     post('pcstate').then(onState).catch(function () { setPill('off', 'No connection'); })
-      .then(function () { if (isOpen && !document.hidden) timer = setTimeout(poll, Date.now() < fastUntil ? 300 : 1000); });
+      .then(function () { if (isOpen && !document.hidden) timer = setTimeout(poll, Date.now() < fastUntil ? 200 : 450); });
   }
 
   function send(cmd) {
@@ -15835,12 +15864,12 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     if (!pending()) return;
     var keys = []; if (draft.k1) keys.push('F1'); if (draft.k2) keys.push('F2');
     var wantB = changed('b') ? draft.b : -1;
-    var cmd = { a: 'apply', co: draft.co ? 1 : 0, c: draft.c, f: draft.f ? 1 : 0, t: draft.t, b: wantB, k: keys };
+    var cmd = { a: 'apply', co: draft.co ? 1 : 0, c: draft.c, f: draft.f ? 1 : 0, t: draft.t, b: wantB, k: keys, fm: draft.fm ? 1 : 0, fs: draft.fs };
     touched = {}; draft.k1 = 0; draft.k2 = 0;
     send(cmd); render();
   }
-  function doEmergency() { draft.co = 1; draft.c = 1; draft.f = 1; draft.t = 65; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'emergency' }); render(); }
-  function doSafe() { draft.co = 0; draft.c = 100; draft.f = 0; draft.t = 70; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'safe' }); render(); }
+  function doEmergency() { draft.co = 1; draft.c = emg.e; draft.f = emg.f; draft.fm = 0; draft.t = 65; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'emergency', e: emg.e, eg: emg.g, ef: emg.f }); render(); }
+  function doSafe() { draft.co = 0; draft.c = 100; draft.f = 0; draft.fm = 0; draft.fs = 50; draft.t = 70; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'safe' }); render(); }
 
   // act the moment a finger touches (a click only fires after the finger lifts); the click is a fallback for keyboards
   function press(el, fn) {
@@ -15854,7 +15883,14 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 
   $('pcrCo').addEventListener('change', function () { draft.co = this.checked ? 1 : 0; touched.co = true; render(); });
   $('pcrCap').addEventListener('input', function () { draft.c = +this.value; touched.c = true; if (!draft.co) { draft.co = 1; touched.co = true; } render(); });
-  $('pcrF').addEventListener('change', function () { draft.f = this.checked ? 1 : 0; touched.f = true; render(); });
+  function drawEmg() { $('pcrEmNum').textContent = emg.e + '%'; setRange($('pcrEmC'), emg.e, 1, 100); $('pcrEmG').checked = !!emg.g; $('pcrEmF').checked = !!emg.f; }
+  $('pcrEmC').addEventListener('input', function () { emg.e = +this.value; saveEmg(); drawEmg(); });
+  $('pcrEmG').addEventListener('change', function () { emg.g = this.checked ? 1 : 0; saveEmg(); });
+  $('pcrEmF').addEventListener('change', function () { emg.f = this.checked ? 1 : 0; saveEmg(); });
+  drawEmg();
+  $('pcrF').addEventListener('change', function () { draft.f = this.checked ? 1 : 0; touched.f = true; if (draft.f && draft.fm) { draft.fm = 0; touched.fm = true; } render(); });
+  $('pcrFm').addEventListener('change', function () { draft.fm = this.checked ? 1 : 0; touched.fm = true; touched.fs = true; if (draft.fm && draft.f) { draft.f = 0; touched.f = true; } render(); });
+  $('pcrFs').addEventListener('input', function () { draft.fs = +this.value; touched.fs = true; if (!draft.fm) { draft.fm = 1; touched.fm = true; if (draft.f) { draft.f = 0; touched.f = true; } } render(); });
   $('pcrTh').addEventListener('input', function () { draft.t = +this.value; touched.t = true; render(); });
   $('pcrB').addEventListener('change', function () { draft.b = this.checked ? 1 : 0; touched.b = true; render(); });
   $('pcrK1').addEventListener('click', function () { draft.k1 = draft.k1 ? 0 : 1; render(); });
