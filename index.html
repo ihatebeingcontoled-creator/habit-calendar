@@ -15651,6 +15651,7 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 
     <div class="pcr-card" id="pcrCardFan">
       <div class="pcr-h"><span>Fans</span><span class="pcr-mut" id="pcrFanNote"></span></div>
+      <div class="pcr-line" style="margin-top:8px"><span>Current fan speed</span><b id="pcrFanNow">&ndash;</b></div>
       <div class="pcr-line" id="pcrRowF"><span>Fans off</span><label class="pcr-sw"><input type="checkbox" id="pcrF"><i></i></label></div>
       <div class="pcr-line" id="pcrRowT" style="margin-top:6px"><span>They stay off until</span><b id="pcrThNum">70&deg;C</b></div>
       <input type="range" class="pcr-range" id="pcrTh" min="65" max="85" step="1" value="70">
@@ -15774,6 +15775,8 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     setRange($('pcrTh'), draft.t, 65, 85);
     $('pcrTh').disabled = !draft.f;
     $('pcrThNum').textContent = draft.t + '°C';
+    var fcR = tele && tele.fc != null ? tele.fc : -1, fgR = tele && tele.fg != null ? tele.fg : -1;
+    $('pcrFanNow').textContent = fcR < 0 && fgR < 0 ? '\u2013' : (fcR >= 0 ? 'CPU ' + fcR + ' RPM' : '') + (fcR >= 0 && fgR >= 0 ? '  \u00b7  ' : '') + (fgR >= 0 ? 'GPU ' + fgR + ' RPM' : '');
     $('pcrFm').checked = !!draft.fm;
     setRange($('pcrFs'), draft.fs, 0, 100);
     $('pcrFs').disabled = !draft.fm;
