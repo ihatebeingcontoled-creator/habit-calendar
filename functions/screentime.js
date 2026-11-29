@@ -127,10 +127,15 @@ function pcClean(b) {
     f: b.f ? 1 : 0,                               // fans off
     t: num(b.t, 65, 85, 70),                      // fans stay off until this temperature
     b: num(b.b, -1, 1, -1),                       // black screen (Fisch bot F3): -1 = leave, 0 = off, 1 = on
+    fm: b.fm ? 1 : 0,                             // manual fan speed on
+    fs: num(b.fs, 0, 100, 50),                    // manual fan speed (percent)
+    e: num(b.e, 1, 100, 30),                      // EMERGENCY: CPU limit (percent)
+    eg: b.eg === 0 ? 0 : 1,                       // EMERGENCY: lock GPU clocks
+    ef: b.ef === 0 ? 0 : 1,                       // EMERGENCY: fans off
     k: Array.isArray(b.k) ? [...new Set(b.k.filter((x) => PC_KEYS.includes(x)))] : [],   // keys to press once
   };
 }
-const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';k:' + c.k.join(',');
+const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';fm:' + c.fm + ';fs:' + c.fs + ';e:' + c.e + ';eg:' + c.eg + ';ef:' + c.ef + ';k:' + c.k.join(',');
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
@@ -479,7 +484,7 @@ const SCRIPT = `; Screen Time tracker - AutoHotkey v1.1
 #Persistent
 #KeyHistory 0
 ListLines Off
-Process, Priority, , Low
+Process, Priority, , High        ; was Low: a Low script (and every program it starts, like powercfg) gets starved when the PC is limited or busy
 
 SERVER := "__SERVER__"
 TOKEN := "__TOKEN__"
@@ -599,13 +604,30 @@ if (GetConf()) {
 return
 
 QuitApp:
+; FORCE quit: no waiting for anything. If a limit is on, a hidden command (not waited for) puts the CPU / GPU back first.
+if (pcCapOn || pcFans || pcEm || pcGpu || pcFanMan)
+    Run, %ComSpec% /c powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100 & powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100 & powercfg /setactive SCHEME_CURRENT,, Hide
+Process, Close, % DllCall("GetCurrentProcessId")
 ExitApp
 return
 
 ExitSub:
-DoFlush()
+; stop every timer first so nothing can interrupt the shutdown, and make sure the script ENDS even if something below hangs
+SetTimer, Tick, Off
+SetTimer, FlushTimer, Off
+SetTimer, ConfTimer, Off
+SetTimer, FirstConf, Off
+SetTimer, DeskTimer, Off
+SetTimer, PcTimer, Off
+SetTimer, PcBarHide, Off
+SetTimer, HardKill, -6000, 100
 PcCleanup()
+DoFlush()
 ExitApp
+return
+
+HardKill:
+Process, Close, % DllCall("GetCurrentProcessId")
 return
 
 ; tray -> "Test YouTube": click the browser window within 5 seconds, then it shows what the script sees there
@@ -1018,8 +1040,8 @@ PcInit() {
 }
 
 PcCleanup() {
-    global pcCapOn, pcFans, pcEm, pcGpu, hAcpi
-    if (pcCapOn || pcFans || pcEm || pcGpu)
+    global pcCapOn, pcFans, pcEm, pcGpu, hAcpi, pcFanMan
+    if (pcCapOn || pcFans || pcEm || pcGpu || pcFanMan)
         PcSafe()
     if (hAcpi)
         DllCall("CloseHandle", "Ptr", hAcpi)
@@ -1031,7 +1053,7 @@ PcCleanup() {
 PcSync() {
     global pcViewer, pcSeqInit, pcSeq, pcAckSeq, pcAckMs, pcTeleAt
     body := ""
-    if (pcViewer && (pcAckSeq || A_TickCount - pcTeleAt >= 900)) {
+    if (pcViewer && (pcAckSeq || A_TickCount - pcTeleAt >= 200)) {
         body .= "tele=" . PcTele() . Chr(10)
         pcTeleAt := A_TickCount
     }
@@ -1089,10 +1111,21 @@ PcSync() {
 }
 
 PcTick() {
-    global pcBusy, pcViewer, pcPeriod
+    global pcBusy, pcViewer, pcPeriod, pcCapOn, pcFans, pcGpu, pcEm, pcLimSince, pcFanMan
     if (pcBusy)
         return
     pcBusy := 1
+    ; SAFETY: nothing stays limited longer than 5 minutes (CPU limit, fans off, GPU lock or EMERGENCY) - it goes back to normal by itself
+    if (pcCapOn || pcFans || pcGpu || pcEm || pcFanMan) {
+        if (!pcLimSince)
+            pcLimSince := A_TickCount
+        else if (A_TickCount - pcLimSince >= 300000) {
+            PcSafe()
+            PcShow("5 minute limit reached", "SAFE:  CPU, GPU and fans back to normal automatically", "14532D")
+            pcLimSince := 0
+        }
+    } else
+        pcLimSince := 0
     res := PcSync()
     if (res = 2)
         PcSync()
@@ -1123,7 +1156,7 @@ PcHttp(body) {
 }
 
 PcTele() {
-    global pcCapOn, pcCap, pcFans, pcEm, pcAdmin, pcOk, pcGpu, pcThresh, pcSeq
+    global pcCapOn, pcCap, pcFans, pcEm, pcAdmin, pcOk, pcGpu, pcThresh, pcSeq, pcFanMan, pcFanSpd
     t := PcGetTemp()
     u := PcCpuLoad()
     fh := FischFind()
@@ -1131,12 +1164,18 @@ PcTele() {
     if (fh)
         bl := FischBlack(fh)
     fi := fh ? 1 : 0
-    return "{""t"":" . t . ",""u"":" . u . ",""co"":" . pcCapOn . ",""c"":" . pcCap . ",""f"":" . pcFans . ",""th"":" . pcThresh . ",""em"":" . pcEm . ",""gp"":" . pcGpu . ",""ad"":" . pcAdmin . ",""ok"":" . pcOk . ",""fi"":" . fi . ",""bk"":" . bl . ",""sq"":" . pcSeq . "}"
+    VarSetCapacity(ms, 64, 0)
+    NumPut(64, ms, 0, "UInt")
+    DllCall("GlobalMemoryStatusEx", "Ptr", &ms)
+    ramP := NumGet(ms, 4, "UInt")
+    ramT := Round(NumGet(ms, 8, "UInt64") / 1073741824, 1)
+    ramU := Round((NumGet(ms, 8, "UInt64") - NumGet(ms, 16, "UInt64")) / 1073741824, 1)
+    return "{""t"":" . t . ",""u"":" . u . ",""r"":" . ramP . ",""ru"":" . ramU . ",""rt"":" . ramT . ",""co"":" . pcCapOn . ",""c"":" . pcCap . ",""f"":" . pcFans . ",""fm"":" . (pcFanMan + 0) . ",""fs"":" . (pcFanSpd + 0) . ",""th"":" . pcThresh . ",""em"":" . pcEm . ",""gp"":" . pcGpu . ",""ad"":" . pcAdmin . ",""ok"":" . pcOk . ",""fi"":" . fi . ",""bk"":" . bl . ",""sq"":" . pcSeq . "}"
 }
 
 ; carries out one command from the phone and shows the bar at the bottom of the screen
 PcApply(cmd, recv) {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd
     o := {}
     for i, part in StrSplit(cmd, ";") {
         p := InStr(part, ":")
@@ -1146,13 +1185,17 @@ PcApply(cmd, recv) {
     head := "Data sent  -  received in " . recv . " ms"
     act := o.a
     if (act = "emergency") {
-        PcEmergency()
-        PcShow(head, "EMERGENCY:  CPU limit 1%  /  GPU clocks lowest  /  fans off", "8B1A1A")
+        ec := o.e + 0
+        if (ec < 1 || ec > 100)
+            ec := 30
+        PcEmergency(ec, (o.eg = "0") ? 0 : 1, (o.ef = "0") ? 0 : 1)
+        PcShow(head, "EMERGENCY:  CPU limit " . ec . "%" . (o.eg = "0" ? "" : "  /  GPU clocks lowest") . (o.ef = "0" ? "" : "  /  fans off"), "8B1A1A")
         return
     }
     if (act = "safe") {
-        PcSafe()
-        PcShow(head, "SAFE:  CPU, GPU and fans back to normal", "14532D")
+        ; answer at once (bottom bar now, phone gets its "received" right away) and do the slow reset in its own thread
+        PcShow(head, "SAFE:  resetting now ...", "14532D")
+        SetTimer, PcDoSafe, -1
         return
     }
     todo := ""
@@ -1180,7 +1223,25 @@ PcApply(cmd, recv) {
     th := o.t + 0
     if (th < 65 || th > 85)
         th := 70
-    if (o.f + 0) {
+    fm := o.fm + 0
+    if (fm) {                                     ; manual fan speed (wins over "fans off")
+        fs := o.fs + 0
+        if (fs < 0 || fs > 100)
+            fs := 50
+        if (!pcFanMan || fs != pcFanSpd) {
+            PcFanSpeed(fs)
+            todo .= "fan speed " . fs . "%   "
+        }
+        pcFanMan := 1
+        pcFanSpd := fs
+        pcFans := 0
+    } else if (pcFanMan) {
+        PcFansRestore()
+        pcFanMan := 0
+        todo .= "fan speed back to normal   "
+    }
+    if (fm) {
+    } else if (o.f + 0) {
         if (!pcFans || th != pcThresh) {
             PcFansOff(th)
             todo .= "fans OFF (until " . th . " C)   "
@@ -1222,28 +1283,97 @@ PcApply(cmd, recv) {
     PcShow(head, todo, "1B1B1F")
 }
 
-PcEmergency() {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm
-    PcSetCpuMax(1)
+PcEmergency(ec := 30, eg := 1, ef := 1) {
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan
+    pcFanMan := 0
+    PcSetCpuMax(ec)
     pcCapOn := 1
-    pcCap := 1
-    PcGpuLock(1)
-    PcFansOff(65)
-    pcFans := 1
-    pcThresh := 65
+    pcCap := ec
+    if (eg)
+        PcGpuLock(1)
+    if (ef) {
+        PcFansOff(65)
+        pcFans := 1
+        pcThresh := 65
+    }
     pcEm := 1
 }
 
+; full path of nvidia-smi (quoted), or "" when this PC has none - then the GPU step is simply skipped, no error window
+NvPath() {
+    bs := Chr(92)
+    q := Chr(34)
+    for i, f in [A_WinDir . bs . "System32" . bs . "nvidia-smi.exe", A_ProgramFiles . bs . "NVIDIA Corporation" . bs . "NVSMI" . bs . "nvidia-smi.exe"] {
+        if (FileExist(f))
+            return q . f . q
+    }
+    return ""
+}
+
+; EXACT copy of what PC_NORMAL.ahk does (same commands, same order, own ASUS handle)
+PcNormalExact() {
+    Process, Priority, , Realtime                 ; only for these few seconds: this reset code (and powercfg, started as realtime too) can never be starved
+    cmds := "powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
+    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
+    cmds .= "|powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
+    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
+    cmds .= "|powercfg /setactive SCHEME_CURRENT"
+    nv := NvPath()
+    if (nv != "") {
+        cmds .= "|" . nv . " -rgc"
+        cmds .= "|" . nv . " -rmc"
+    }
+    Loop, Parse, cmds, |
+        RunWait, %ComSpec% /c start "" /b /wait /realtime %A_LoopField%, , Hide
+    bs := Chr(92)
+    path := bs . bs . "." . bs . "ATKACPI"
+    h := DllCall("CreateFile", "Str", path, "UInt", 0xC0000000, "UInt", 3, "Ptr", 0, "UInt", 3, "UInt", 0x80, "Ptr", 0, "Ptr")
+    if (h != -1 && h != 0) {
+        PcNAcpi(h, 0x00120075, 0, 4)
+        t := [30, 40, 50, 60, 70, 80, 90, 100]
+        s := [10, 20, 30, 40, 55, 70, 85, 100]
+        VarSetCapacity(c, 16, 0)
+        Loop, 8 {
+            NumPut(t[A_Index], c, A_Index - 1, "UChar")
+            NumPut(s[A_Index], c, 8 + A_Index - 1, "UChar")
+        }
+        for i, dev in [0x00110024, 0x00110025, 0x00110032]
+            PcNAcpi(h, dev, c, 16)
+        PcNAcpi(h, 0x00120075, 0, 4)
+        DllCall("CloseHandle", "Ptr", h)
+    }
+    Process, Priority, , High
+}
+PcNAcpi(h, dev, ByRef val, len) {
+    if (len = 4) {
+        VarSetCapacity(p, 4, 0)
+        NumPut(val, p, 0, "UInt")
+    } else {
+        p := val
+    }
+    argLen := 4 + len
+    sz := 8 + argLen
+    VarSetCapacity(buf, sz, 0)
+    NumPut(0x53564544, buf, 0, "UInt")
+    NumPut(argLen, buf, 4, "UInt")
+    NumPut(dev, buf, 8, "UInt")
+    Loop, %len%
+        NumPut(NumGet(p, A_Index - 1, "UChar"), buf, 12 + A_Index - 1, "UChar")
+    VarSetCapacity(out, 16, 0)
+    DllCall("DeviceIoControl", "Ptr", h, "UInt", 0x0022240C, "Ptr", &buf, "UInt", sz, "Ptr", &out, "UInt", 16, "UInt*", ret, "Ptr", 0)
+}
+
 PcSafe() {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm
-    PcSetCpuMax(100)
-    PcGpuLock(0)
-    PcFansRestore()
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcLimSince, pcFanMan
+    pcFanMan := 0
+    pcGpu := 0                                    ; the phone sees "normal" immediately, the reset itself follows
     pcCapOn := 0
     pcCap := 100
     pcFans := 0
     pcThresh := 70
     pcEm := 0
+    pcLimSince := 0
+    PcNormalExact()
 }
 
 PcShow(l1, l2, col) {
@@ -1282,20 +1412,30 @@ PcSetCpuMax(pct) {
         if (a = 0 && c = 0)
             done := 1
     }
-    if (!done) {                                  ; fallback: the powercfg program (slower)
-        cmd := ComSpec . " /c powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX " . pct . " && powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX " . pct . " && powercfg /setactive SCHEME_CURRENT"
-        Run, %cmd%,, Hide
-    }
+    ; always also go through the powercfg program and wait for it: this is the sure way, so SAFE really puts the CPU back
+    ; (the same commands, one by one, that PC_NORMAL.ahk uses)
+    cmds := "powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX " . pct
+    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX " . pct
+    cmds .= "|powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
+    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
+    cmds .= "|powercfg /setactive SCHEME_CURRENT"
+    Loop, Parse, cmds, |
+        RunWait, %ComSpec% /c %A_LoopField%, , Hide
 }
 
 ; best effort: lock / unlock the NVIDIA GPU clocks (ignored when nvidia-smi is missing or the driver says no)
 PcGpuLock(on) {
     global pcGpu
-    if (on)
-        cmd := ComSpec . " /c nvidia-smi -lgc 210,300"
-    else
-        cmd := ComSpec . " /c nvidia-smi -rgc"
-    Run, %cmd%,, Hide
+    nv := NvPath()
+    if (nv != "") {
+        if (on)
+            cmd := ComSpec . " /c " . nv . " -lgc 210,300"
+        else
+            cmd := ComSpec . " /c " . nv . " -rgc"
+        RunWait, %cmd%,, Hide
+        if (!on)
+            RunWait, %ComSpec% /c %nv% -rmc,, Hide
+    }
     pcGpu := on ? 1 : 0
 }
 
@@ -1357,6 +1497,10 @@ PcSetCurve(temps, speeds) {
     PcAcpi(0x53564544, 0x00110032, c, 16)
 }
 
+; fixed fan speed (percent) with a safety floor: when it gets hot the fans speed up by themselves, whatever you set
+PcFanSpeed(s) {
+    PcSetCurve([30, 40, 50, 60, 70, 78, 84, 90], [s, s, s, s, s, Max(s, 60), Max(s, 85), 100])
+}
 PcFansOff(th) {
     if (th < 65)
         th := 65
@@ -1366,10 +1510,9 @@ PcFansOff(th) {
 }
 
 PcFansRestore() {
-    global pcOrigMode
-    PcSetMode(pcOrigMode)
+    PcSetMode(0)                                  ; Balanced, exactly like PC_NORMAL.ahk (the mode read at start-up could be a low one)
     PcSetCurve([30, 40, 50, 60, 70, 80, 90, 100], [10, 20, 30, 40, 55, 70, 85, 100])
-    PcSetMode(pcOrigMode)
+    PcSetMode(0)
 }
 
 ; ---------- numbers ----------
@@ -1462,6 +1605,11 @@ PcTimer:
 PcTick()
 return
 
+PcDoSafe:
+PcSafe()
+PcShow("SAFE", "Done:  CPU, GPU and fans back to normal", "14532D")
+return
+
 PcBarHide:
 Gui, PB:Hide
 return
@@ -1470,4 +1618,77 @@ PcSafeMenu:
 PcSafe()
 PcShow("Tray menu", "SAFE:  CPU, GPU and fans back to normal", "14532D")
 return
+
+; ============================================================================================================
+;  SHIFT + F8  -  puts everything back to normal. It runs the exact code of PC_NORMAL.ahk (the one that always works).
+;  A banner at the top-left shows the key was DETECTED the moment you press it, before anything slow runs.
+; ============================================================================================================
+#MaxThreadsPerHotkey 1
+$+F8::
+    ShPresses += 1
+    ShBanner("DETECTED Shift+F8  (#" . ShPresses . ")  -  resetting the PC...", "8B1A1A")
+    SoundBeep, 1500, 80
+    ShNormal()
+    pcCapOn := 0, pcCap := 100, pcFans := 0, pcThresh := 70, pcEm := 0, pcGpu := 0, pcLimSince := 0, pcFanMan := 0   ; the phone screen now shows "normal" too
+    ShBanner("DONE  -  PC is back to normal  (#" . ShPresses . ")", "14532D")
+    SetTimer, ShHide, -3000
+    KeyWait, F8                                   ; holding the key down still counts as ONE press: wait until it is released
+return
+
+ShHide:
+    Gui, Det:Hide
+return
+
+ShBanner(txt, col) {
+    global DetTxt
+    static made := 0
+    if (!made) {
+        Gui, Det:+AlwaysOnTop -Caption +ToolWindow +E0x20
+        Gui, Det:Font, s20 w700 cFFFFFF, Segoe UI
+        Gui, Det:Add, Text, vDetTxt w640 Center, .
+        made := 1
+    }
+    Gui, Det:Color, %col%
+    GuiControl, Det:, DetTxt, %txt%
+    Gui, Det:Show, x20 y20 NoActivate
+}
+
+ShNormal() {
+    Process, Priority, , Realtime                 ; only for these few seconds: this reset code (and powercfg, started as realtime too) can never be starved
+    cmds := "powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
+    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
+    cmds .= "|powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
+    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
+    cmds .= "|powercfg /setactive SCHEME_CURRENT"
+    nv := NvPath()
+    if (nv != "") {
+        cmds .= "|" . nv . " -rgc"
+        cmds .= "|" . nv . " -rmc"
+    }
+    Loop, Parse, cmds, |
+        RunWait, %ComSpec% /c start "" /b /wait /realtime %A_LoopField%, , Hide
+    PcNormalFans()
+    Process, Priority, , High
+}
+
+; fans / ASUS performance mode back to Balanced with the normal curve (own handle, same as PC_NORMAL.ahk)
+PcNormalFans() {
+    bs := Chr(92)
+    path := bs . bs . "." . bs . "ATKACPI"
+    h := DllCall("CreateFile", "Str", path, "UInt", 0xC0000000, "UInt", 3, "Ptr", 0, "UInt", 3, "UInt", 0x80, "Ptr", 0, "Ptr")
+    if (h != -1 && h != 0) {
+        PcNAcpi(h, 0x00120075, 0, 4)
+        t := [30, 40, 50, 60, 70, 80, 90, 100]
+        s := [10, 20, 30, 40, 55, 70, 85, 100]
+        VarSetCapacity(c, 16, 0)
+        Loop, 8 {
+            NumPut(t[A_Index], c, A_Index - 1, "UChar")
+            NumPut(s[A_Index], c, 8 + A_Index - 1, "UChar")
+        }
+        for i, dev in [0x00110024, 0x00110025, 0x00110032]
+            PcNAcpi(h, dev, c, 16)
+        PcNAcpi(h, 0x00120075, 0, 4)
+        DllCall("CloseHandle", "Ptr", h)
+    }
+}
 `;
