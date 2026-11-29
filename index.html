@@ -3429,6 +3429,7 @@ body.tb-bottom .au { top: 0 !important; bottom: calc(52px + env(safe-area-inset-
         </div>
       </div>
 
+      <button type="button" class="bd-row" id="pcrRow"><span class="l">🖥 PC</span><span class="n">temperature · CPU · fans</span><span class="c">▸</span></button>
       <button type="button" class="bd-row" id="bdRow"><span class="l">🎂 Birthdays</span><span class="n" id="bdCount"></span><span class="c">▸</span></button>
       <div class="bd-collapse" id="birthdaysCollapse" hidden>
         <div class="birthdays-panel">
@@ -15523,6 +15524,361 @@ body.night-mode .st-set { border-top-color: #2c2c2e; }
   window.addEventListener('resize', queue);
   if (window.ResizeObserver) new ResizeObserver(queue).observe(grid);
   queue(); setTimeout(queue, 400);
+})();
+</script>
+<!-- ===== PC (opened from Settings -> PC): its own full screen for phones. Talks to /screentime?api=pcstate|pccmd (functions/screentime.js); the PC program (screentime.ahk) is the other end. ===== -->
+<style>
+.pcr-ov { position: fixed; inset: 0; z-index: 5000; display: flex; flex-direction: column; background: var(--pcr-bg); color: var(--pcr-tx); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --pcr-bg: #f2f2f7; --pcr-card: #ffffff; --pcr-tx: #111; --pcr-mut: #6b6b73; --pcr-line: #e4e4e9; --pcr-acc: #0a84ff;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: contain; }
+.pcr-ov[hidden] { display: none; }
+body.night-mode .pcr-ov { --pcr-bg: #000; --pcr-card: #1c1c1e; --pcr-tx: #f5f5f5; --pcr-mut: #9a9aa1; --pcr-line: #2c2c2e; }
+.pcr-top { flex: none; padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px; background: var(--pcr-bg); border-bottom: 1px solid var(--pcr-line); }
+.pcr-bar { display: flex; align-items: center; gap: 10px; }
+.pcr-back { width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--pcr-card); color: var(--pcr-tx); font-size: 26px; line-height: 1; cursor: pointer; padding: 0 0 3px; }
+.pcr-title { font-size: 22px; font-weight: 800; letter-spacing: -.4px; flex: 1; }
+.pcr-pill { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; padding: 7px 11px; border-radius: 999px; background: var(--pcr-card); color: var(--pcr-mut); }
+.pcr-pill i { width: 9px; height: 9px; border-radius: 50%; background: #9a9aa1; }
+.pcr-pill.on { color: #16a34a; } .pcr-pill.on i { background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,.22); }
+.pcr-pill.wait { color: #d97706; } .pcr-pill.wait i { background: #f59e0b; animation: pcrPulse 1s infinite; }
+.pcr-pill.off { color: #dc2626; } .pcr-pill.off i { background: #ef4444; }
+@keyframes pcrPulse { 50% { opacity: .35; } }
+.pcr-quick { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; margin-top: 10px; }
+.pcr-quick button { border: 0; border-radius: 16px; padding: 12px 10px; font: inherit; color: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; touch-action: manipulation; transition: transform .06s; }
+.pcr-quick button:active { transform: scale(.97); }
+.pcr-quick b { font-size: 17px; font-weight: 900; letter-spacing: .5px; }
+.pcr-quick span { font-size: 11.5px; font-weight: 600; opacity: .9; }
+.pcr-em { background: linear-gradient(180deg, #ef4444, #b91c1c); box-shadow: 0 6px 18px rgba(220,38,38,.35); }
+.pcr-safe { background: linear-gradient(180deg, #22c55e, #15803d); box-shadow: 0 6px 18px rgba(22,163,74,.3); }
+.pcr-flag { display: none; margin-top: 10px; padding: 9px 12px; border-radius: 12px; font-size: 13px; font-weight: 700; }
+.pcr-flag.show { display: block; }
+.pcr-flag.red { background: #fee2e2; color: #991b1b; } body.night-mode .pcr-flag.red { background: #450a0a; color: #fecaca; }
+.pcr-flag.amber { background: #fef3c7; color: #92400e; } body.night-mode .pcr-flag.amber { background: #422006; color: #fde68a; }
+.pcr-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 12px; }
+.pcr-card { background: var(--pcr-card); border-radius: 22px; padding: 16px; box-shadow: 0 2px 14px rgba(0,0,0,.05); transition: opacity .2s; }
+body.night-mode .pcr-card { box-shadow: none; }
+.pcr-card.stale { opacity: .55; }
+.pcr-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 800; }
+.pcr-mut { color: var(--pcr-mut); font-size: 12.5px; font-weight: 600; }
+.pcr-temp { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 14px; }
+.pcr-temp b { font-size: 60px; font-weight: 800; letter-spacing: -2px; line-height: 1; font-variant-numeric: tabular-nums; transition: color .4s; }
+.pcr-temp small { font-size: 22px; font-weight: 700; color: var(--pcr-mut); }
+.pcr-temp em { margin-left: auto; font-style: normal; font-size: 13px; font-weight: 800; }
+.pcr-gauge { position: relative; height: 20px; border-radius: 10px; background: linear-gradient(90deg, #3b82f6 0%, #22c55e 28%, #eab308 52%, #f97316 74%, #ef4444 100%); margin: 0 12px; }
+.pcr-gauge i.dot { position: absolute; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; background: #fff; border: 5px solid #3b82f6; box-shadow: 0 3px 10px rgba(0,0,0,.28); transition: left .55s cubic-bezier(.2,.8,.2,1), border-color .4s; }
+.pcr-gauge i.tick { position: absolute; top: -7px; bottom: -7px; width: 0; border-left: 2px dashed var(--pcr-tx); opacity: 0; transition: opacity .2s, left .2s; }
+.pcr-gauge i.tick.show { opacity: .75; }
+.pcr-scale { display: flex; justify-content: space-between; margin: 10px 4px 0; font-size: 11px; font-weight: 700; color: var(--pcr-mut); }
+.pcr-spark { display: block; width: 100%; height: 38px; margin-top: 8px; }
+.pcr-spark polyline { fill: none; stroke: var(--pcr-acc); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: .8; }
+.pcr-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: 15px; font-weight: 600; min-height: 34px; }
+.pcr-line.chg { box-shadow: inset 3px 0 0 #f59e0b; padding-left: 10px; margin-left: -13px; }
+.pcr-line b { font-variant-numeric: tabular-nums; }
+.pcr-meter { height: 10px; border-radius: 6px; background: var(--pcr-line); overflow: hidden; margin-top: 6px; }
+.pcr-meter i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #0a84ff, #5ac8fa); transition: width .35s; }
+.pcr-range { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; margin: 4px 0 0; touch-action: pan-y; }
+.pcr-range::-webkit-slider-runnable-track { height: 10px; border-radius: 6px; background: linear-gradient(90deg, #0a84ff var(--fill, 100%), var(--pcr-line) var(--fill, 100%)); }
+.pcr-range::-moz-range-track { height: 10px; border-radius: 6px; background: var(--pcr-line); }
+.pcr-range::-moz-range-progress { height: 10px; border-radius: 6px; background: #0a84ff; }
+.pcr-range::-webkit-slider-thumb { -webkit-appearance: none; width: 32px; height: 32px; margin-top: -11px; border-radius: 50%; background: #fff; border: 4px solid #0a84ff; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+.pcr-range::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 4px solid #0a84ff; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+.pcr-range:disabled { opacity: .4; }
+.pcr-sw { position: relative; flex: none; width: 56px; height: 34px; }
+.pcr-sw input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; z-index: 2; cursor: pointer; }
+.pcr-sw i { position: absolute; inset: 0; border-radius: 17px; background: #c7c7cc; transition: background .15s; }
+body.night-mode .pcr-sw i { background: #3a3a3c; }
+.pcr-sw i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: transform .15s; }
+.pcr-sw input:checked + i { background: #34c759; } .pcr-sw input:checked + i::after { transform: translateX(22px); }
+.pcr-sw input:disabled + i { opacity: .4; }
+.pcr-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.pcr-key { border: 2px solid var(--pcr-line); border-radius: 14px; background: transparent; color: var(--pcr-tx); font: inherit; padding: 10px 8px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; touch-action: manipulation; }
+.pcr-key b { font-size: 16px; font-weight: 900; } .pcr-key span { font-size: 11.5px; color: var(--pcr-mut); font-weight: 600; }
+.pcr-key.on { border-color: #f59e0b; background: rgba(245,158,11,.14); }
+.pcr-key:disabled { opacity: .4; }
+.pcr-note { margin-top: 10px; font-size: 12.5px; color: var(--pcr-mut); line-height: 1.4; }
+.pcr-pad { flex: none; height: 6px; }
+.pcr-send { flex: none; padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--pcr-bg); border-top: 1px solid var(--pcr-line); }
+.pcr-log { min-height: 18px; margin-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--pcr-mut); text-align: center; font-variant-numeric: tabular-nums; }
+.pcr-log b { color: var(--pcr-tx); }
+.pcr-log .ok { color: #16a34a; } .pcr-log .bad { color: #dc2626; }
+.pcr-go { width: 100%; height: 56px; border: 0; border-radius: 18px; background: var(--pcr-acc); color: #fff; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; touch-action: manipulation; transition: transform .06s, opacity .15s; }
+.pcr-go:active { transform: scale(.985); }
+.pcr-go:disabled { opacity: .35; cursor: default; }
+/* round shortcut button on the Month screen: one tap opens the PC screen */
+.pcr-fab { position: fixed; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 150; width: 62px; height: 62px; border: 0; border-radius: 50%; background: linear-gradient(180deg, #2b2b30, #111); color: #fff; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; box-shadow: 0 8px 22px rgba(0,0,0,.35), 0 0 0 3px rgba(10,132,255,.35); touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .08s; }
+.pcr-fab[hidden] { display: none; }
+.pcr-fab:active { transform: scale(.92); }
+.pcr-fab span { font-size: 22px; line-height: 1; } .pcr-fab b { font-size: 10.5px; font-weight: 900; letter-spacing: .6px; }
+body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e); }
+</style>
+
+<button type="button" class="pcr-fab" id="pcrFab" aria-label="Open PC" hidden><span>&#128421;</span><b>PC</b></button>
+<div class="pcr-ov" id="pcrOverlay" hidden>
+  <div class="pcr-top">
+    <div class="pcr-bar">
+      <button type="button" class="pcr-back" id="pcrBack" aria-label="Back">&#8249;</button>
+      <div class="pcr-title">PC</div>
+      <div class="pcr-pill wait" id="pcrPill"><i></i><span id="pcrPillTxt">Connecting&hellip;</span></div>
+    </div>
+    <div class="pcr-quick">
+      <button type="button" class="pcr-em" id="pcrEm"><b>EMERGENCY</b><span>everything to the lowest</span></button>
+      <button type="button" class="pcr-safe" id="pcrSafe"><b>SAFE</b><span>back to normal</span></button>
+    </div>
+    <div class="pcr-flag red" id="pcrFlagEm">Emergency is ON: CPU limited to 1%, GPU clocks lowest, fans off. Press SAFE to undo.</div>
+    <div class="pcr-flag amber" id="pcrFlagAd">The PC script is not running as Administrator, so the CPU limit, fans and EMERGENCY can&rsquo;t change anything. Temperature and usage still work.</div>
+  </div>
+
+  <div class="pcr-scroll" id="pcrScroll">
+    <div class="pcr-card" id="pcrCardTemp">
+      <div class="pcr-h"><span>CPU temperature</span><span class="pcr-mut" id="pcrTempAge"></span></div>
+      <div class="pcr-temp"><b id="pcrTemp">&ndash;</b><small>&deg;C</small><em id="pcrTempWord"></em></div>
+      <div class="pcr-gauge" id="pcrGauge"><i class="tick" id="pcrTick"></i><i class="dot" id="pcrDot" style="left:0%"></i></div>
+      <div class="pcr-scale"><span>30&deg;</span><span>50&deg;</span><span>70&deg;</span><span>90&deg;</span></div>
+      <svg class="pcr-spark" id="pcrSpark" viewBox="0 0 300 38" preserveAspectRatio="none"><polyline id="pcrSparkLine" points=""/></svg>
+    </div>
+
+    <div class="pcr-card" id="pcrCardCpu">
+      <div class="pcr-h"><span>CPU</span><span class="pcr-mut" id="pcrCpuNote"></span></div>
+      <div class="pcr-line" style="margin-top:10px"><span>Current usage</span><b id="pcrUse">&ndash;</b></div>
+      <div class="pcr-meter"><i id="pcrUseBar"></i></div>
+      <div class="pcr-line" id="pcrRowCo"><span>Limit CPU</span><label class="pcr-sw"><input type="checkbox" id="pcrCo"><i></i></label></div>
+      <div class="pcr-line" id="pcrRowC" style="margin-top:6px"><span>Target (limit)</span><b id="pcrCapNum">100%</b></div>
+      <input type="range" class="pcr-range" id="pcrCap" min="1" max="100" step="1" value="100">
+    </div>
+
+    <div class="pcr-card" id="pcrCardFan">
+      <div class="pcr-h"><span>Fans</span><span class="pcr-mut" id="pcrFanNote"></span></div>
+      <div class="pcr-line" id="pcrRowF"><span>Fans off</span><label class="pcr-sw"><input type="checkbox" id="pcrF"><i></i></label></div>
+      <div class="pcr-line" id="pcrRowT" style="margin-top:6px"><span>They stay off until</span><b id="pcrThNum">70&deg;C</b></div>
+      <input type="range" class="pcr-range" id="pcrTh" min="65" max="85" step="1" value="70">
+      <div class="pcr-note">Above that temperature the fans start by themselves, so they can never be stuck off on a hot PC.</div>
+    </div>
+
+    <div class="pcr-card" id="pcrCardFi">
+      <div class="pcr-h"><span>Fisch bot script</span><span class="pcr-mut" id="pcrFiNote">not running</span></div>
+      <div class="pcr-line" id="pcrRowB"><span>F3 &middot; Black screen</span><label class="pcr-sw"><input type="checkbox" id="pcrB"><i></i></label></div>
+      <div class="pcr-keys">
+        <button type="button" class="pcr-key" id="pcrK2"><b>F2</b><span>Start / stop the bot</span></button>
+        <button type="button" class="pcr-key" id="pcrK1"><b>F1</b><span>Peek / hide overlay</span></button>
+      </div>
+      <div class="pcr-note" id="pcrFiHelp">These only work while your Fisch bot script is running on the PC. A tapped key is pressed once when you press Send actions.</div>
+    </div>
+    <div class="pcr-pad"></div>
+  </div>
+
+  <div class="pcr-send">
+    <div class="pcr-log" id="pcrLog">Nothing sent yet</div>
+    <button type="button" class="pcr-go" id="pcrGo" disabled>Send actions</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var ov = document.getElementById('pcrOverlay'), rowBtn = document.getElementById('pcrRow');
+  if (!ov || !rowBtn) return;
+  function $(i) { return document.getElementById(i); }
+
+  var isOpen = false, timer = 0, openedAt = 0, fastUntil = 0;
+  var tele = null, st = { teleAge: null, seq: 0, ack: 0, ackMs: 0 };
+  var draft = { co: 0, c: 100, f: 0, t: 70, b: 0, k1: 0, k2: 0 };
+  var touched = {};                       // field name -> true while you changed it and have not sent it yet
+  var holdSeq = 0, holdUntil = 0;         // after a send the screen keeps what you sent until the PC reports it
+  var sent = null;                        // the last thing sent: { seq, tap, rtt, at }
+  var hist = [];                          // recent temperatures for the little graph
+
+  function post(api, body, keep) {
+    return fetch('/screentime?api=' + api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), keepalive: !!keep, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+
+  /* ---------- what the PC currently is (baseline for "what would change") ---------- */
+  function base() {
+    return tele ? { co: tele.co ? 1 : 0, c: tele.c, f: tele.f ? 1 : 0, t: tele.th, b: tele.bk ? 1 : 0 } : { co: 0, c: 100, f: 0, t: 70, b: 0 };
+  }
+  function changed(k) {
+    if (k === 'k1' || k === 'k2') return !!draft[k];
+    return !!touched[k] && draft[k] !== base()[k];
+  }
+  function pending() {
+    var n = 0, ks = ['co', 'c', 'f', 't', 'b', 'k1', 'k2'];
+    for (var i = 0; i < ks.length; i++) if (changed(ks[i])) n++;
+    return n;
+  }
+
+  /* ---------- drawing ---------- */
+  function tempColor(t) { var x = Math.max(0, Math.min(1, (t - 35) / 60)); return 'hsl(' + Math.round(210 - x * 210) + ',85%,50%)'; }
+  function tempWord(t) { return t < 45 ? 'Cool' : t < 60 ? 'Normal' : t < 75 ? 'Warm' : t < 88 ? 'Hot' : 'Very hot'; }
+  function setPill(cls, txt) { $('pcrPill').className = 'pcr-pill ' + cls; $('pcrPillTxt').textContent = txt; }
+  function setRange(el, v, lo, hi) { if (+el.value !== v) el.value = v; el.style.setProperty('--fill', ((v - lo) / (hi - lo) * 100) + '%'); }
+
+  function render() {
+    var live = tele && st.teleAge != null && st.teleAge < 5000;
+    var fresh = !!live;
+    ['pcrCardTemp', 'pcrCardCpu', 'pcrCardFan', 'pcrCardFi'].forEach(function (id) { $(id).classList.toggle('stale', !!tele && !fresh); });
+    var young = Date.now() - openedAt < 12000;       // right after opening the PC may still be in its slow 5 s mode
+    if (fresh) setPill('on', 'PC online');
+    else if (young) setPill('wait', 'Connecting\u2026');
+    else setPill('off', tele ? 'PC not answering' : 'PC offline');
+
+    // temperature
+    var t = tele && tele.t > 0 ? tele.t : null;
+    $('pcrTemp').textContent = t == null ? '–' : t;
+    $('pcrTemp').style.color = t == null ? '' : tempColor(t);
+    $('pcrTempWord').textContent = t == null ? '' : tempWord(t);
+    $('pcrTempWord').style.color = t == null ? '' : tempColor(t);
+    $('pcrTempAge').textContent = tele && !fresh ? 'last seen ' + Math.round((st.teleAge || 0) / 1000) + ' s ago' : '';
+    var pos = t == null ? 0 : Math.max(0, Math.min(100, (t - 30) / 70 * 100));
+    $('pcrDot').style.left = pos + '%';
+    $('pcrDot').style.borderColor = t == null ? '#9a9aa1' : tempColor(t);
+    $('pcrTick').style.left = Math.max(0, Math.min(100, (draft.t - 30) / 70 * 100)) + '%';
+    $('pcrTick').classList.toggle('show', !!draft.f);
+    if (hist.length > 1) {
+      var pts = hist.map(function (v, i) { return (i / (hist.length - 1) * 300).toFixed(1) + ',' + (36 - Math.max(0, Math.min(1, (v - 30) / 70)) * 34).toFixed(1); }).join(' ');
+      $('pcrSparkLine').setAttribute('points', pts);
+    }
+
+    // CPU
+    var u = tele ? tele.u : null;
+    $('pcrUse').textContent = u == null ? '–' : u + '%';
+    $('pcrUseBar').style.width = (u == null ? 0 : u) + '%';
+    $('pcrCo').checked = !!draft.co;
+    setRange($('pcrCap'), draft.c, 1, 100);
+    $('pcrCap').disabled = !draft.co;
+    $('pcrCapNum').textContent = draft.co ? draft.c + '%' : 'no limit';
+    $('pcrCpuNote').textContent = tele && tele.co ? 'PC limit: ' + tele.c + '%' : '';
+
+    // fans
+    $('pcrF').checked = !!draft.f;
+    setRange($('pcrTh'), draft.t, 65, 85);
+    $('pcrTh').disabled = !draft.f;
+    $('pcrThNum').textContent = draft.t + '°C';
+    $('pcrFanNote').textContent = !tele ? '' : tele.ok ? (tele.f ? 'now: OFF' : 'now: normal') : 'fan control not available';
+
+    // Fisch bot
+    var fi = !!(tele && tele.fi);
+    $('pcrFiNote').textContent = fi ? 'running' : 'not running';
+    $('pcrFiNote').style.color = fi ? '#16a34a' : '';
+    $('pcrB').checked = !!draft.b;
+    $('pcrB').disabled = !fi;
+    $('pcrK1').disabled = !fi; $('pcrK2').disabled = !fi;
+    $('pcrK1').classList.toggle('on', !!draft.k1); $('pcrK2').classList.toggle('on', !!draft.k2);
+    $('pcrFiHelp').textContent = fi ? 'F3 turns the black screen on or off. F1 and F2 are pressed once when you press Send actions.' : 'These only work while your Fisch bot script is running on the PC.';
+
+    // marks for things you changed but have not sent
+    $('pcrRowCo').classList.toggle('chg', changed('co')); $('pcrRowC').classList.toggle('chg', changed('c'));
+    $('pcrRowF').classList.toggle('chg', changed('f')); $('pcrRowT').classList.toggle('chg', changed('t'));
+    $('pcrRowB').classList.toggle('chg', changed('b'));
+
+    // banners
+    $('pcrFlagEm').classList.toggle('show', !!(tele && tele.em));
+    $('pcrFlagAd').classList.toggle('show', !!(tele && tele.ad === 0));
+
+    var n = pending();
+    $('pcrGo').disabled = n === 0;
+    $('pcrGo').textContent = n ? 'Send actions (' + n + ')' : 'Send actions';
+  }
+
+  function renderLog() {
+    var el = $('pcrLog');
+    if (!sent) { el.textContent = 'Nothing sent yet'; return; }
+    if (sent.fail) { el.innerHTML = '<span class="bad">Could not send – no connection to the site</span>'; return; }
+    if (sent.rtt == null) { el.textContent = 'Sending…'; return; }
+    var s = 'Sent ✓ <b>' + sent.rtt + ' ms</b>';
+    if (st.ack >= sent.seq && sent.seq) {
+      var tot = Math.round(sent.rtt / 2 + (st.ackMs || 0));
+      s += ' · <span class="ok">PC got it +' + (st.ackMs || 0) + ' ms</span> (≈ ' + tot + ' total)';
+    } else if (Date.now() - sent.at > 8000) {
+      s += ' · <span class="bad">PC has not confirmed – is the PC script running?</span>';
+    } else s += ' · waiting for the PC…';
+    el.innerHTML = s;
+  }
+
+  /* ---------- talking to the site ---------- */
+  function onState(s) {
+    st = s; tele = s.tele;
+    if (tele && s.teleAge != null && s.teleAge < 5000 && tele.t > 0) { hist.push(tele.t); if (hist.length > 60) hist.shift(); }
+    var holding = holdSeq && Date.now() < holdUntil && !(tele && tele.sq >= holdSeq);
+    if (!holding) holdSeq = 0;
+    if (tele && !holding) {                       // follow the PC for everything you are not editing
+      if (!touched.co) draft.co = tele.co ? 1 : 0;
+      if (!touched.c) draft.c = tele.c;
+      if (!touched.f) draft.f = tele.f ? 1 : 0;
+      if (!touched.t) draft.t = tele.th;
+      if (!touched.b) draft.b = tele.bk ? 1 : 0;
+    }
+    render(); renderLog();
+  }
+
+  function poll() {
+    clearTimeout(timer);
+    if (!isOpen || document.hidden) return;
+    post('pcstate').then(onState).catch(function () { setPill('off', 'No connection'); })
+      .then(function () { if (isOpen && !document.hidden) timer = setTimeout(poll, Date.now() < fastUntil ? 300 : 1000); });
+  }
+
+  function send(cmd) {
+    var me = { seq: 0, tap: performance.now(), rtt: null, at: Date.now() };
+    sent = me;
+    holdSeq = 1e12; holdUntil = Date.now() + 6000;      // keep the screen as you set it until the PC reports back
+    fastUntil = Date.now() + 8000;
+    renderLog();
+    post('pccmd', cmd, true).then(function (r) {
+      me.seq = r.seq; me.rtt = Math.round(performance.now() - me.tap);
+      if (holdSeq === 1e12) holdSeq = r.seq;
+      renderLog(); poll();
+    }).catch(function () { me.fail = true; holdSeq = 0; renderLog(); });
+  }
+
+  /* ---------- actions ---------- */
+  function doSend() {
+    if (!pending()) return;
+    var keys = []; if (draft.k1) keys.push('F1'); if (draft.k2) keys.push('F2');
+    var wantB = changed('b') ? draft.b : -1;
+    var cmd = { a: 'apply', co: draft.co ? 1 : 0, c: draft.c, f: draft.f ? 1 : 0, t: draft.t, b: wantB, k: keys };
+    touched = {}; draft.k1 = 0; draft.k2 = 0;
+    send(cmd); render();
+  }
+  function doEmergency() { draft.co = 1; draft.c = 1; draft.f = 1; draft.t = 65; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'emergency' }); render(); }
+  function doSafe() { draft.co = 0; draft.c = 100; draft.f = 0; draft.t = 70; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'safe' }); render(); }
+
+  // act the moment a finger touches (a click only fires after the finger lifts); the click is a fallback for keyboards
+  function press(el, fn) {
+    var last = 0;
+    el.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse' && e.button !== 0) return; last = Date.now(); fn(e); });
+    el.addEventListener('click', function (e) { if (Date.now() - last < 700) return; fn(e); });
+  }
+  press($('pcrEm'), doEmergency);
+  press($('pcrSafe'), doSafe);
+  press($('pcrGo'), doSend);
+
+  $('pcrCo').addEventListener('change', function () { draft.co = this.checked ? 1 : 0; touched.co = true; render(); });
+  $('pcrCap').addEventListener('input', function () { draft.c = +this.value; touched.c = true; if (!draft.co) { draft.co = 1; touched.co = true; } render(); });
+  $('pcrF').addEventListener('change', function () { draft.f = this.checked ? 1 : 0; touched.f = true; render(); });
+  $('pcrTh').addEventListener('input', function () { draft.t = +this.value; touched.t = true; render(); });
+  $('pcrB').addEventListener('change', function () { draft.b = this.checked ? 1 : 0; touched.b = true; render(); });
+  $('pcrK1').addEventListener('click', function () { draft.k1 = draft.k1 ? 0 : 1; render(); });
+  $('pcrK2').addEventListener('click', function () { draft.k2 = draft.k2 ? 0 : 1; render(); });
+
+  /* ---------- open / close ---------- */
+  function open() {
+    if (isOpen) return;
+    isOpen = true; openedAt = Date.now(); ov.hidden = false;
+    $('pcrScroll').scrollTop = 0;
+    syncFab(); render(); renderLog(); poll();
+  }
+  function close() { isOpen = false; ov.hidden = true; clearTimeout(timer); syncFab(); }
+  rowBtn.addEventListener('click', open);
+
+  // the round PC button: shown only on the Month screen (the Month tab is the highlighted one), hidden while the PC screen is open
+  var fab = $('pcrFab'), monthTab = $('globalTabMonth');
+  function syncFab() { fab.hidden = isOpen || !(monthTab && monthTab.classList.contains('active')); }
+  if (monthTab) new MutationObserver(syncFab).observe(monthTab, { attributes: true, attributeFilter: ['class'] });
+  fab.addEventListener('click', open);
+  syncFab();
+  $('pcrBack').addEventListener('click', close);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen) close(); });
+  document.addEventListener('visibilitychange', function () { if (isOpen && !document.hidden) { openedAt = Date.now(); poll(); } else clearTimeout(timer); });
 })();
 </script>
 </body>
