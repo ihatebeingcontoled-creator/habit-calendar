@@ -99,6 +99,39 @@ function dayHour(ms, tz) {
 }
 const PHONE_MAX = 2 * 3600;   // an open that never got its close (iOS skipped it) is counted for at most this long
 
+// ───────── PC remote: the "PC" screen under Settings  <->  the PC program ─────────
+// One row in D1 is the whole mailbox. The phone leaves ONE command in it (a new number each time), the PC picks it up.
+// Nothing is sent while the PC screen is closed: the PC only asks "is the phone screen open?" every 5 s (a tiny request); only while it IS open
+// does the PC send temperature / CPU numbers (once a second) and ask for commands every 0.25 s.
+//   POST ?api=pcsync   (PC, token)   body lines:  tele=<json>  ack=<seq>  ackms=<ms>     -> viewer=0|1 / seq / sent / now / cmd
+//   POST ?api=pcstate  (page)        the PC screen asks for the numbers (also the "I am looking" signal)
+//   POST ?api=pccmd    (page)        the PC screen leaves a command {a:apply|emergency|safe, co, c, f, t, b, k}
+let pcReady = null;
+function ensurePc(db) {
+  if (pcReady) return pcReady;
+  pcReady = db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS pc_relay (id INTEGER PRIMARY KEY, viewer_at INTEGER NOT NULL DEFAULT 0, tele TEXT NOT NULL DEFAULT '', tele_at INTEGER NOT NULL DEFAULT 0, cmd TEXT NOT NULL DEFAULT '', seq INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, ack INTEGER NOT NULL DEFAULT 0, ack_at INTEGER NOT NULL DEFAULT 0, ack_ms INTEGER NOT NULL DEFAULT 0)"),
+    db.prepare('INSERT OR IGNORE INTO pc_relay (id) VALUES (1)'),
+  ]).catch((e) => { pcReady = null; throw e; });
+  return pcReady;
+}
+const PC_VIEWER_MS = 15000;                       // the phone screen counts as "open" for this long after its last signal
+const PC_KEYS = ['F1', 'F2', 'F3'];               // the only keys the PC program may press for the Fisch bot
+function pcClean(b) {
+  if (!b || !['apply', 'emergency', 'safe'].includes(b.a)) return null;
+  const num = (v, lo, hi, d) => { const n = Math.round(Number(v)); return n >= lo && n <= hi ? n : d; };
+  return {
+    a: b.a,
+    co: b.co ? 1 : 0,                             // CPU limit on
+    c: num(b.c, 1, 100, 100),                     // CPU limit (percent)
+    f: b.f ? 1 : 0,                               // fans off
+    t: num(b.t, 65, 85, 70),                      // fans stay off until this temperature
+    b: num(b.b, -1, 1, -1),                       // black screen (Fisch bot F3): -1 = leave, 0 = off, 1 = on
+    k: Array.isArray(b.k) ? [...new Set(b.k.filter((x) => PC_KEYS.includes(x)))] : [],   // keys to press once
+  };
+}
+const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';k:' + c.k.join(',');
+
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const api = url.searchParams.get('api');
@@ -236,6 +269,32 @@ export async function onRequest({ request, env }) {
       return text(out);
     }
 
+    // ───────── from the PC program: one request does everything (token) ─────────
+    if (api === 'pcsync') {
+      if (request.method !== 'POST') return text('Method not allowed', 405);
+      if (!tokenOk(request, env)) return text('Unauthorized', 401);
+      await ensurePc(db);
+      const now = Date.now();
+      const raw = (await request.text()).slice(0, 2000);
+      const row = (await db.prepare('SELECT viewer_at, seq, sent_at, cmd, ack FROM pc_relay WHERE id = 1').first()) || { viewer_at: 0, seq: 0, sent_at: 0, cmd: '', ack: 0 };
+      let tele = '', ack = 0, ackms = 0;
+      for (const ln of raw.split('\n')) {
+        const i = ln.indexOf('=');
+        if (i < 1) continue;
+        const k = ln.slice(0, i), v = ln.slice(i + 1).replace(/\r$/, '');
+        if (k === 'tele' && v.length <= 600) { try { const o = JSON.parse(v); if (o && typeof o === 'object') tele = v; } catch (e) {} }
+        else if (k === 'ack') ack = parseInt(v, 10) || 0;
+        else if (k === 'ackms') ackms = parseInt(v, 10) || 0;
+      }
+      const sets = [], vals = [];
+      if (tele) { sets.push('tele = ?', 'tele_at = ?'); vals.push(tele, now); }
+      if (ack > row.ack && ack <= row.seq) { sets.push('ack = ?', 'ack_at = ?', 'ack_ms = ?'); vals.push(ack, now, Math.max(0, Math.min(ackms, 600000))); }
+      if (sets.length) await db.prepare('UPDATE pc_relay SET ' + sets.join(', ') + ' WHERE id = 1').bind(...vals).run();
+      let cmd = '';
+      try { const c = pcClean(JSON.parse(row.cmd || 'null')); if (c) cmd = pcLine(c); } catch (e) {}
+      return text('viewer=' + (now - row.viewer_at < PC_VIEWER_MS ? 1 : 0) + '\nseq=' + row.seq + '\nsent=' + row.sent_at + '\nnow=' + now + '\ncmd=' + cmd + '\n');
+    }
+
     // ───────── from the page (cookie, already checked by the gate) ─────────
     if (request.method !== 'POST') return text('Method not allowed', 405);
 
@@ -359,6 +418,25 @@ export async function onRequest({ request, env }) {
       return json({ ok: 1 });
     }
 
+    if (api === 'pcstate') {                                          // the PC screen asks for the numbers (this is also the "someone is looking" signal)
+      await ensurePc(db);
+      const now = Date.now();
+      const r = (await db.prepare('SELECT viewer_at, tele, tele_at, seq, sent_at, ack, ack_at, ack_ms FROM pc_relay WHERE id = 1').first()) || { viewer_at: 0, tele: '', tele_at: 0, seq: 0, sent_at: 0, ack: 0, ack_at: 0, ack_ms: 0 };
+      if (now - r.viewer_at > 4000) await db.prepare('UPDATE pc_relay SET viewer_at = ? WHERE id = 1').bind(now).run();   // at most one write every 4 s
+      let tele = null;
+      try { tele = r.tele ? JSON.parse(r.tele) : null; } catch (e) {}
+      return json({ now, tele, teleAge: r.tele_at ? now - r.tele_at : null, seq: r.seq, sentAt: r.sent_at, ack: r.ack, ackAt: r.ack_at, ackMs: r.ack_ms });
+    }
+
+    if (api === 'pccmd') {                                            // the PC screen leaves a command for the PC
+      await ensurePc(db);
+      const c = pcClean(await request.json().catch(() => null));
+      if (!c) return json({ error: 'bad command' }, 400);
+      const now = Date.now();
+      const r = await db.prepare('UPDATE pc_relay SET cmd = ?, seq = seq + 1, sent_at = ?, viewer_at = ? WHERE id = 1 RETURNING seq').bind(JSON.stringify(c), now, now).first();
+      return json({ ok: 1, seq: r ? r.seq : 0, now });
+    }
+
     if (api === 'key') {                                              // the phone setup sheet copies this into the Shortcuts "Authorization" header
       if (!env.SCREENTIME_TOKEN) return text('Add the secret SCREENTIME_TOKEN in Cloudflare Pages (Settings -> Variables and Secrets), redeploy, then try again.', 503);
       return text('Bearer ' + env.SCREENTIME_TOKEN);
@@ -391,6 +469,10 @@ const SCRIPT = `; Screen Time tracker - AutoHotkey v1.1
 ;  - after a long non-stop stretch (you choose how long on the site) the site sends a break reminder to your phone
 ; Totals go to the site once a minute. Your settings (overlay, idle time, which programs count ...) are checked on the
 ; site every 30 seconds, so everything is controlled from the Screen Time screen and nothing here needs editing.
+;
+; PC REMOTE (Settings -> PC on the site): the bottom half of this file lets your phone watch the PC temperature / CPU usage and change the CPU
+; limit, fans and (if the Fisch bot script is running) press its F1 / F2 / F3. It asks the site once every 5 s whether the phone screen is open and
+; only while it IS open does it send numbers and listen closely. For the fan / CPU controls run this script as Administrator.
 
 #NoEnv
 #SingleInstance Force
@@ -402,6 +484,7 @@ Process, Priority, , Low
 SERVER := "__SERVER__"
 TOKEN := "__TOKEN__"
 DEVICE := A_ComputerName
+FISCH_MATCH := "Full_black_screen|Full black screen"   ; file name(s) of your Fisch bot script (part of the name is enough); the phone can only press its keys while it runs
 idleLimit := 300
 ignore := "|lockapp.exe|logonui.exe|"
 alive := "|"
@@ -447,8 +530,10 @@ Menu, Tray, Tip, Screen Time
 Menu, Tray, NoStandard
 Menu, Tray, Add, Send now, SendNow
 Menu, Tray, Add, Test YouTube (5 s), TestYT
+Menu, Tray, Add, PC - restore everything, PcSafeMenu
 Menu, Tray, Add, Quit, QuitApp
 OnExit, ExitSub
+PcInit()
 
 SetTimer, Tick, 5000
 SetTimer, FlushTimer, 60000
@@ -519,6 +604,7 @@ return
 
 ExitSub:
 DoFlush()
+PcCleanup()
 ExitApp
 return
 
@@ -881,4 +967,507 @@ Http(method, path, body := "") {
     }
     return ""
 }
+; ============================================================================================================
+;  PC REMOTE  -  controlled from the "PC" screen under Settings on the site
+; ------------------------------------------------------------------------------------------------------------
+;  Screen closed: the PC only asks the site "is the phone screen open?" once every 5 seconds (one tiny request).
+;  Screen open:   it asks for your actions every 0.25 s and sends the temperature + CPU usage once a second.
+;  What it can do: CPU limit (max processor state), fans off / normal, EMERGENCY (CPU 1%, GPU clocks lowest, fans off),
+;  SAFE (everything back to normal), and - if the Fisch bot script is running - press F1 / F2 / F3 for it.
+;  After every action a bar appears at the bottom of the screen: "Data sent - received in N ms" and what the PC does.
+;  Fan / CPU / GPU control needs this script to run as Administrator. Temperature, CPU usage and the Fisch keys do not.
+;  The tray menu has "PC - restore everything" in case the phone is not at hand. Quitting the script restores everything too.
+; ============================================================================================================
+
+PcInit() {
+    global pcAdmin, pcOk, hAcpi, pcOrigMode, pcViewer, pcPeriod, pcSeqInit, pcSeq, pcAckSeq, pcAckMs, pcTeleAt
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcBusy, pcReq, pcWmiT, pcWmiAt, pcBarHwnd
+    pcAdmin := A_IsAdmin ? 1 : 0
+    hAcpi := 0
+    pcOk := 0
+    pcOrigMode := 0
+    pcViewer := 0
+    pcPeriod := 1000
+    pcSeqInit := 0
+    pcSeq := 0
+    pcAckSeq := 0
+    pcAckMs := 0
+    pcTeleAt := 0
+    pcCapOn := 0
+    pcCap := 100
+    pcFans := 0
+    pcThresh := 70
+    pcEm := 0
+    pcGpu := 0
+    pcBusy := 0
+    pcReq := ""
+    pcWmiT := -1
+    pcWmiAt := 0
+    if (PcAcpiOpen()) {
+        pcOk := 1
+        pcOrigMode := PcGetMode()
+    }
+    bw := Min(1000, A_ScreenWidth - 80)
+    tw := bw - 28
+    Gui, PB:New, -Caption +ToolWindow +AlwaysOnTop +E0x20 +E0x08000000 +HwndpcBarHwnd
+    Gui, PB:Margin, 14, 8
+    Gui, PB:Color, 1B1B1F
+    Gui, PB:Font, s11 w600 cFFFFFF, Segoe UI
+    Gui, PB:Add, Text, vPcBarTxt w%tw% h44, .
+    SetTimer, PcTimer, 1000
+}
+
+PcCleanup() {
+    global pcCapOn, pcFans, pcEm, pcGpu, hAcpi
+    if (pcCapOn || pcFans || pcEm || pcGpu)
+        PcSafe()
+    if (hAcpi)
+        DllCall("CloseHandle", "Ptr", hAcpi)
+    hAcpi := 0
+}
+
+; one round trip: send what is new (numbers, confirmation), get back whether the phone screen is open + the newest command.
+; returns 0 = no answer, 1 = fine, 2 = a command was just carried out (the caller syncs again at once to confirm it)
+PcSync() {
+    global pcViewer, pcSeqInit, pcSeq, pcAckSeq, pcAckMs, pcTeleAt
+    body := ""
+    if (pcViewer && (pcAckSeq || A_TickCount - pcTeleAt >= 900)) {
+        body .= "tele=" . PcTele() . Chr(10)
+        pcTeleAt := A_TickCount
+    }
+    sentAck := pcAckSeq
+    sentMs := pcAckMs
+    if (sentAck) {
+        body .= "ack=" . sentAck . Chr(10) . "ackms=" . sentMs . Chr(10)
+    }
+    t0 := A_TickCount
+    r := PcHttp(body)
+    rtt := A_TickCount - t0
+    if (r = "")
+        return 0
+    if (sentAck && pcAckSeq = sentAck)
+        pcAckSeq := 0
+    viewer := 0
+    seq := 0
+    sent := 0
+    srvNow := 0
+    cmd := ""
+    for i, line in StrSplit(r, Chr(10), Chr(13)) {
+        p := InStr(line, "=")
+        if (p < 2)
+            continue
+        k := SubStr(line, 1, p - 1)
+        v := SubStr(line, p + 1)
+        if (k = "viewer")
+            viewer := v + 0
+        else if (k = "seq")
+            seq := v + 0
+        else if (k = "sent")
+            sent := v + 0
+        else if (k = "now")
+            srvNow := v + 0
+        else if (k = "cmd")
+            cmd := v
+    }
+    pcViewer := viewer
+    if (!pcSeqInit || seq < pcSeq) {          ; first answer after the script started: whatever is waiting is old, do not replay it
+        pcSeq := seq
+        pcSeqInit := 1
+        return 1
+    }
+    if (seq > pcSeq) {
+        pcSeq := seq
+        recv := (srvNow - sent) + rtt // 2    ; how long the data took from the moment the site had it until it reached this PC
+        if (recv < 0)
+            recv := 0
+        PcApply(cmd, recv)
+        pcAckSeq := seq
+        pcAckMs := recv
+        return 2
+    }
+    return 1
+}
+
+PcTick() {
+    global pcBusy, pcViewer, pcPeriod
+    if (pcBusy)
+        return
+    pcBusy := 1
+    res := PcSync()
+    if (res = 2)
+        PcSync()
+    pcBusy := 0
+    want := pcViewer ? 250 : 5000
+    if (want != pcPeriod) {
+        pcPeriod := want
+        SetTimer, PcTimer, %want%
+    }
+}
+
+PcHttp(body) {
+    global SERVER, TOKEN, DEVICE, pcReq
+    try {
+        if (!IsObject(pcReq))
+            pcReq := ComObjCreate("WinHttp.WinHttpRequest.5.1")
+        pcReq.SetTimeouts(3000, 3000, 5000, 5000)
+        pcReq.Open("POST", SERVER . "/screentime?api=pcsync&device=" . DEVICE, false)
+        pcReq.SetRequestHeader("Authorization", "Bearer " . TOKEN)
+        pcReq.SetRequestHeader("Content-Type", "text/plain")
+        pcReq.Send(body)
+        if (pcReq.Status = 200)
+            return pcReq.ResponseText
+    } catch e {
+        pcReq := ""
+    }
+    return ""
+}
+
+PcTele() {
+    global pcCapOn, pcCap, pcFans, pcEm, pcAdmin, pcOk, pcGpu, pcThresh, pcSeq
+    t := PcGetTemp()
+    u := PcCpuLoad()
+    fh := FischFind()
+    bl := 0
+    if (fh)
+        bl := FischBlack(fh)
+    fi := fh ? 1 : 0
+    return "{""t"":" . t . ",""u"":" . u . ",""co"":" . pcCapOn . ",""c"":" . pcCap . ",""f"":" . pcFans . ",""th"":" . pcThresh . ",""em"":" . pcEm . ",""gp"":" . pcGpu . ",""ad"":" . pcAdmin . ",""ok"":" . pcOk . ",""fi"":" . fi . ",""bk"":" . bl . ",""sq"":" . pcSeq . "}"
+}
+
+; carries out one command from the phone and shows the bar at the bottom of the screen
+PcApply(cmd, recv) {
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm
+    o := {}
+    for i, part in StrSplit(cmd, ";") {
+        p := InStr(part, ":")
+        if (p > 1)
+            o[SubStr(part, 1, p - 1)] := SubStr(part, p + 1)
+    }
+    head := "Data sent  -  received in " . recv . " ms"
+    act := o.a
+    if (act = "emergency") {
+        PcEmergency()
+        PcShow(head, "EMERGENCY:  CPU limit 1%  /  GPU clocks lowest  /  fans off", "8B1A1A")
+        return
+    }
+    if (act = "safe") {
+        PcSafe()
+        PcShow(head, "SAFE:  CPU, GPU and fans back to normal", "14532D")
+        return
+    }
+    todo := ""
+    if (pcEm) {                                   ; you took control by hand after an emergency: the emergency is over
+        PcGpuLock(0)
+        pcEm := 0
+        todo .= "emergency cleared   "
+    }
+    co := o.co + 0
+    c := o.c + 0
+    if (c < 1 || c > 100)
+        c := 100
+    if (co) {
+        if (!pcCapOn || c != pcCap) {
+            PcSetCpuMax(c)
+            todo .= "CPU limit " . c . "%   "
+        }
+        pcCapOn := 1
+    } else if (pcCapOn) {
+        PcSetCpuMax(100)
+        pcCapOn := 0
+        todo .= "CPU limit OFF   "
+    }
+    pcCap := c
+    th := o.t + 0
+    if (th < 65 || th > 85)
+        th := 70
+    if (o.f + 0) {
+        if (!pcFans || th != pcThresh) {
+            PcFansOff(th)
+            todo .= "fans OFF (until " . th . " C)   "
+        }
+        pcFans := 1
+    } else if (pcFans) {
+        PcFansRestore()
+        pcFans := 0
+        todo .= "fans ON   "
+    }
+    pcThresh := th
+    fh := FischFind()
+    bk := o.b + 0
+    if (o.b != "" && bk >= 0) {
+        if (fh) {
+            if (FischBlack(fh) != bk) {
+                FischPress("F3")
+                todo .= "black screen " . (bk ? "ON" : "OFF") . " (F3)   "
+            }
+        } else {
+            todo .= "black screen: Fisch script not running   "
+        }
+    }
+    if (o.k != "") {
+        if (fh) {
+            for i, key in StrSplit(o.k, ",") {
+                if (key = "F1" || key = "F2" || key = "F3") {
+                    FischPress(key)
+                    todo .= "press " . key . "   "
+                    Sleep, 30
+                }
+            }
+        } else {
+            todo .= "keys: Fisch script not running   "
+        }
+    }
+    if (todo = "")
+        todo := "(nothing to change)"
+    PcShow(head, todo, "1B1B1F")
+}
+
+PcEmergency() {
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm
+    PcSetCpuMax(1)
+    pcCapOn := 1
+    pcCap := 1
+    PcGpuLock(1)
+    PcFansOff(65)
+    pcFans := 1
+    pcThresh := 65
+    pcEm := 1
+}
+
+PcSafe() {
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm
+    PcSetCpuMax(100)
+    PcGpuLock(0)
+    PcFansRestore()
+    pcCapOn := 0
+    pcCap := 100
+    pcFans := 0
+    pcThresh := 70
+    pcEm := 0
+}
+
+PcShow(l1, l2, col) {
+    Gui, PB:Color, %col%
+    GuiControl, PB:, PcBarTxt, % l1 . Chr(10) . l2
+    SysGet, wa, MonitorWorkArea
+    bw := Min(1000, A_ScreenWidth - 80)
+    x := waLeft + (waRight - waLeft - bw) // 2
+    y := waBottom - 70
+    Gui, PB:Show, x%x% y%y% w%bw% h60 NoActivate
+    SetTimer, PcBarHide, -6000
+}
+
+; ---------- CPU limit = "maximum processor state" of the active power plan ----------
+PcSetCpuMax(pct) {
+    pw := "powrprof" . Chr(92)
+    VarSetCapacity(sub, 16, 0)                    ; GUID 54533251-82BE-4824-96C1-47B60B740D00 (processor settings)
+    NumPut(0x54533251, sub, 0, "UInt")
+    NumPut(0x82BE, sub, 4, "UShort")
+    NumPut(0x4824, sub, 6, "UShort")
+    NumPut(0xB647C196, sub, 8, "UInt")
+    NumPut(0x000D740B, sub, 12, "UInt")
+    VarSetCapacity(setg, 16, 0)                   ; GUID BC5038F7-23E0-4960-96DA-33ABAF5935EC (maximum processor state)
+    NumPut(0xBC5038F7, setg, 0, "UInt")
+    NumPut(0x23E0, setg, 4, "UShort")
+    NumPut(0x4960, setg, 6, "UShort")
+    NumPut(0xAB33DA96, setg, 8, "UInt")
+    NumPut(0xEC3559AF, setg, 12, "UInt")
+    pScheme := 0
+    done := 0
+    if (DllCall(pw . "PowerGetActiveScheme", "Ptr", 0, "Ptr*", pScheme) = 0 && pScheme) {
+        a := DllCall(pw . "PowerWriteACValueIndex", "Ptr", 0, "Ptr", pScheme, "Ptr", &sub, "Ptr", &setg, "UInt", pct)
+        b := DllCall(pw . "PowerWriteDCValueIndex", "Ptr", 0, "Ptr", pScheme, "Ptr", &sub, "Ptr", &setg, "UInt", pct)
+        c := DllCall(pw . "PowerSetActiveScheme", "Ptr", 0, "Ptr", pScheme)
+        DllCall("LocalFree", "Ptr", pScheme)
+        if (a = 0 && c = 0)
+            done := 1
+    }
+    if (!done) {                                  ; fallback: the powercfg program (slower)
+        cmd := ComSpec . " /c powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX " . pct . " && powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX " . pct . " && powercfg /setactive SCHEME_CURRENT"
+        Run, %cmd%,, Hide
+    }
+}
+
+; best effort: lock / unlock the NVIDIA GPU clocks (ignored when nvidia-smi is missing or the driver says no)
+PcGpuLock(on) {
+    global pcGpu
+    if (on)
+        cmd := ComSpec . " /c nvidia-smi -lgc 210,300"
+    else
+        cmd := ComSpec . " /c nvidia-smi -rgc"
+    Run, %cmd%,, Hide
+    pcGpu := on ? 1 : 0
+}
+
+; ---------- fans (ASUS ACPI interface, the same one G-Helper uses) ----------
+PcAcpiOpen() {
+    global hAcpi
+    bs := Chr(92)
+    path := bs . bs . "." . bs . "ATKACPI"
+    hAcpi := DllCall("CreateFile", "Str", path, "UInt", 0xC0000000, "UInt", 3, "Ptr", 0, "UInt", 3, "UInt", 0x80, "Ptr", 0, "Ptr")
+    if (hAcpi = -1 || hAcpi = 0) {
+        hAcpi := 0
+        return false
+    }
+    return true
+}
+
+PcAcpi(method, devId, ByRef params, plen) {
+    global hAcpi
+    if (!hAcpi)
+        return 0
+    argLen := 4 + plen
+    sz := 8 + argLen
+    VarSetCapacity(buf, sz, 0)
+    NumPut(method, buf, 0, "UInt")
+    NumPut(argLen, buf, 4, "UInt")
+    NumPut(devId, buf, 8, "UInt")
+    if (plen > 0) {
+        Loop, %plen%
+            NumPut(NumGet(params, A_Index - 1, "UChar"), buf, 12 + A_Index - 1, "UChar")
+    }
+    VarSetCapacity(out, 16, 0)
+    DllCall("DeviceIoControl", "Ptr", hAcpi, "UInt", 0x0022240C, "Ptr", &buf, "UInt", sz, "Ptr", &out, "UInt", 16, "UInt*", ret, "Ptr", 0)
+    return NumGet(out, 0, "UInt")
+}
+
+PcGetMode() {
+    VarSetCapacity(p, 4, 0)
+    r := PcAcpi(0x53545344, 0x00120075, p, 0)
+    m := r & 0xFF
+    if (m > 2)
+        m := 0
+    return m
+}
+
+PcSetMode(m) {
+    VarSetCapacity(p, 4, 0)
+    NumPut(m, p, 0, "UInt")
+    PcAcpi(0x53564544, 0x00120075, p, 4)
+}
+
+PcSetCurve(temps, speeds) {
+    VarSetCapacity(c, 16, 0)
+    Loop, 8 {
+        NumPut(temps[A_Index], c, A_Index - 1, "UChar")
+        NumPut(speeds[A_Index], c, 8 + A_Index - 1, "UChar")
+    }
+    PcAcpi(0x53564544, 0x00110024, c, 16)
+    PcAcpi(0x53564544, 0x00110025, c, 16)
+    PcAcpi(0x53564544, 0x00110032, c, 16)
+}
+
+PcFansOff(th) {
+    if (th < 65)
+        th := 65
+    if (th > 85)
+        th := 85
+    PcSetCurve([30, 40, 50, 60, th, th + 5, th + 10, th + 15], [0, 0, 0, 0, 0, 40, 70, 100])
+}
+
+PcFansRestore() {
+    global pcOrigMode
+    PcSetMode(pcOrigMode)
+    PcSetCurve([30, 40, 50, 60, 70, 80, 90, 100], [10, 20, 30, 40, 55, 70, 85, 100])
+    PcSetMode(pcOrigMode)
+}
+
+; ---------- numbers ----------
+PcGetTemp() {
+    global hAcpi, pcWmiT, pcWmiAt
+    t := -1
+    if (hAcpi) {
+        VarSetCapacity(p, 4, 0)
+        r := PcAcpi(0x53545344, 0x00120094, p, 0)
+        v := r - 65536
+        if (v > 0 && v < 130)
+            t := v
+    }
+    if (t < 0) {
+        if (A_TickCount - pcWmiAt > 3000) {
+            pcWmiAt := A_TickCount
+            pcWmiT := -1
+            try {
+                for obj in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature") {
+                    w := Round(obj.CurrentTemperature / 10 - 273.15)
+                    if (w > 0 && w < 130) {
+                        pcWmiT := w
+                        break
+                    }
+                }
+            } catch e {
+            }
+        }
+        t := pcWmiT
+    }
+    return t
+}
+
+PcCpuLoad() {
+    static pIdle := 0, pKernel := 0, pUser := 0
+    DllCall("GetSystemTimes", "Int64*", idle, "Int64*", kernel, "Int64*", user)
+    dI := idle - pIdle
+    dK := kernel - pKernel
+    dU := user - pUser
+    pIdle := idle
+    pKernel := kernel
+    pUser := user
+    tot := dK + dU
+    if (tot <= 0)
+        return 0
+    return Round((tot - dI) * 100 / tot)
+}
+
+; ---------- the Fisch bot script (only if it is running): detect it, see whether its black screen is on, press its keys ----------
+FischFind() {
+    global FISCH_MATCH
+    dh := A_DetectHiddenWindows
+    tm := A_TitleMatchMode
+    DetectHiddenWindows, On
+    SetTitleMatchMode, 2
+    h := 0
+    for i, nm in StrSplit(FISCH_MATCH, "|") {
+        h := WinExist(nm . " ahk_class AutoHotkey")
+        if (h)
+            break
+    }
+    DetectHiddenWindows, %dh%
+    SetTitleMatchMode, %tm%
+    return h
+}
+
+; the bot's black screen is one of its own windows that covers (nearly) the whole screen
+FischBlack(h) {
+    WinGet, pid, PID, ahk_id %h%
+    WinGet, ids, List, ahk_pid %pid%
+    r := 0
+    Loop, %ids% {
+        id := ids%A_Index%
+        WinGetPos, wx, wy, ww, wh, ahk_id %id%
+        if (ww >= A_ScreenWidth * 0.8 && wh >= A_ScreenHeight * 0.8) {
+            r := 1
+            break
+        }
+    }
+    return r
+}
+
+FischPress(key) {
+    SendLevel, 1
+    SendInput, {%key%}
+    SendLevel, 0
+}
+
+PcTimer:
+PcTick()
+return
+
+PcBarHide:
+Gui, PB:Hide
+return
+
+PcSafeMenu:
+PcSafe()
+PcShow("Tray menu", "SAFE:  CPU, GPU and fans back to normal", "14532D")
+return
 `;
