@@ -486,6 +486,12 @@ const SCRIPT = `; Screen Time tracker - AutoHotkey v1.1
 ListLines Off
 Process, Priority, , High        ; was Low: a Low script (and every program it starts, like powercfg) gets starved when the PC is limited or busy
 
+; Needed for the PC controls (fans / CPU limit): restart this script as Administrator. Windows asks "Yes?" once each time.
+if (!A_IsAdmin) {
+    Run, *RunAs "%A_AhkPath%" "%A_ScriptFullPath%"
+    ExitApp
+}
+
 SERVER := "__SERVER__"
 TOKEN := "__TOKEN__"
 DEVICE := A_ComputerName
@@ -975,10 +981,12 @@ GetConf() {
 }
 
 Http(method, path, body := "") {
-    global SERVER, TOKEN
+    global SERVER, TOKEN, pcPause
+    if (pcPause)                                  ; a reset to normal is running: send nothing
+        return ""
     try {
         req := ComObjCreate("WinHttp.WinHttpRequest.5.1")
-        req.SetTimeouts(4000, 4000, 8000, 8000)
+        req.SetTimeouts(2000, 2000, 3000, 3000)
         req.Open(method, SERVER . path, false)
         req.SetRequestHeader("Authorization", "Bearer " . TOKEN)
         req.SetRequestHeader("Content-Type", "text/plain")
@@ -1003,7 +1011,7 @@ Http(method, path, body := "") {
 
 PcInit() {
     global pcAdmin, pcOk, hAcpi, pcOrigMode, pcViewer, pcPeriod, pcSeqInit, pcSeq, pcAckSeq, pcAckMs, pcTeleAt
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcBusy, pcReq, pcWmiT, pcWmiAt, pcBarHwnd
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcBusy, pcReq, pcWmiT, pcWmiAt, pcBarHwnd, PcBarTxt
     pcAdmin := A_IsAdmin ? 1 : 0
     hAcpi := 0
     pcOk := 0
@@ -1138,7 +1146,9 @@ PcTick() {
 }
 
 PcHttp(body) {
-    global SERVER, TOKEN, DEVICE, pcReq
+    global SERVER, TOKEN, DEVICE, pcReq, pcPause
+    if (pcPause)
+        return ""
     try {
         if (!IsObject(pcReq))
             pcReq := ComObjCreate("WinHttp.WinHttpRequest.5.1")
@@ -1170,7 +1180,7 @@ PcTele() {
     ramP := NumGet(ms, 4, "UInt")
     ramT := Round(NumGet(ms, 8, "UInt64") / 1073741824, 1)
     ramU := Round((NumGet(ms, 8, "UInt64") - NumGet(ms, 16, "UInt64")) / 1073741824, 1)
-    return "{""t"":" . t . ",""u"":" . u . ",""r"":" . ramP . ",""ru"":" . ramU . ",""rt"":" . ramT . ",""co"":" . pcCapOn . ",""c"":" . pcCap . ",""f"":" . pcFans . ",""fm"":" . (pcFanMan + 0) . ",""fs"":" . (pcFanSpd + 0) . ",""th"":" . pcThresh . ",""em"":" . pcEm . ",""gp"":" . pcGpu . ",""ad"":" . pcAdmin . ",""ok"":" . pcOk . ",""fi"":" . fi . ",""bk"":" . bl . ",""sq"":" . pcSeq . "}"
+    return "{""t"":" . t . ",""u"":" . u . ",""r"":" . ramP . ",""ru"":" . ramU . ",""rt"":" . ramT . ",""co"":" . pcCapOn . ",""c"":" . pcCap . ",""fc"":" . PcFanRpm(0x00110013) . ",""fg"":" . PcFanRpm(0x00110014) . ",""f"":" . pcFans . ",""fm"":" . (pcFanMan + 0) . ",""fs"":" . (pcFanSpd + 0) . ",""th"":" . pcThresh . ",""em"":" . pcEm . ",""gp"":" . pcGpu . ",""ad"":" . pcAdmin . ",""ok"":" . pcOk . ",""fi"":" . fi . ",""bk"":" . bl . ",""sq"":" . pcSeq . "}"
 }
 
 ; carries out one command from the phone and shows the bar at the bottom of the screen
@@ -1195,7 +1205,7 @@ PcApply(cmd, recv) {
     if (act = "safe") {
         ; answer at once (bottom bar now, phone gets its "received" right away) and do the slow reset in its own thread
         PcShow(head, "SAFE:  resetting now ...", "14532D")
-        SetTimer, PcDoSafe, -1
+        SetTimer, PcDoSafe, -1, 5
         return
     }
     todo := ""
@@ -1312,6 +1322,8 @@ NvPath() {
 
 ; EXACT copy of what PC_NORMAL.ahk does (same commands, same order, own ASUS handle)
 PcNormalExact() {
+    global pcPause
+    pcPause := 1                                  ; nothing is sent to the site until the reset is finished
     Process, Priority, , Realtime                 ; only for these few seconds: this reset code (and powercfg, started as realtime too) can never be starved
     cmds := "powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
     cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
@@ -1343,6 +1355,7 @@ PcNormalExact() {
         DllCall("CloseHandle", "Ptr", h)
     }
     Process, Priority, , High
+    pcPause := 0
 }
 PcNAcpi(h, dev, ByRef val, len) {
     if (len = 4) {
@@ -1516,6 +1529,18 @@ PcFansRestore() {
 }
 
 ; ---------- numbers ----------
+; current fan speed in RPM from the ASUS interface (-1 = this laptop does not report it)
+PcFanRpm(dev) {
+    global hAcpi
+    if (!hAcpi)
+        return -1
+    VarSetCapacity(p, 4, 0)
+    r := PcAcpi(0x53545344, dev, p, 0)
+    v := r - 65536
+    if (v >= 0 && v < 200)
+        return v * 100
+    return -1
+}
 PcGetTemp() {
     global hAcpi, pcWmiT, pcWmiAt
     t := -1
@@ -1527,7 +1552,7 @@ PcGetTemp() {
             t := v
     }
     if (t < 0) {
-        if (A_TickCount - pcWmiAt > 3000) {
+        if (A_TickCount - pcWmiAt > 10000) {
             pcWmiAt := A_TickCount
             pcWmiT := -1
             try {
@@ -1654,6 +1679,8 @@ ShBanner(txt, col) {
 }
 
 ShNormal() {
+    global pcPause
+    pcPause := 1
     Process, Priority, , Realtime                 ; only for these few seconds: this reset code (and powercfg, started as realtime too) can never be starved
     cmds := "powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
     cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
@@ -1669,6 +1696,7 @@ ShNormal() {
         RunWait, %ComSpec% /c start "" /b /wait /realtime %A_LoopField%, , Hide
     PcNormalFans()
     Process, Priority, , High
+    pcPause := 0
 }
 
 ; fans / ASUS performance mode back to Balanced with the normal curve (own handle, same as PC_NORMAL.ahk)
