@@ -1024,11 +1024,12 @@ Http(method, path, body := "") {
 PcInit() {
     global pcAdmin, pcOk, hAcpi, pcOrigMode, pcViewer, pcPeriod, pcSeqInit, pcSeq, pcAckSeq, pcAckMs, pcTeleAt
     global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcBusy, pcReq, pcWmiT, pcWmiAt, pcBarHwnd, PcBarTxt
-    global pcMons, pcMonOrig, pcMonJson, pcMonScanAt, pcSafeDone, pcSafeSeq, pcMonGen, pcMonBusy, pcMonFail, pcMonCov, pcMonCtOrig
+    global pcMons, pcMonOrig, pcMonJson, pcMonScanAt, pcSafeDone, pcSafeSeq, pcMonGen, pcMonBusy, pcMonFail, pcMonCov, pcMonCtOrig, pcCurHid
     pcMons := []
     pcMonOrig := {}
     pcMonFail := {}
     pcMonCov := {}
+    pcCurHid := 0
     pcMonCtOrig := {}
     pcMonGen := 0
     pcMonBusy := 0
@@ -1078,6 +1079,7 @@ PcCleanup() {
     PcBlackOff()
     PcMuteOff()
     PcMonRestore()
+    PcCursorShow()
     if (pcCapOn || pcFans || pcEm || pcGpu || pcFanMan)
         PcSafe()
     if (hAcpi)
@@ -1324,6 +1326,8 @@ PcApply(cmd, recv) {
             }
         }
     }
+    if (o.bm != "" && bm = 0)                    ; "All normal": every single-screen black cover comes off too
+        PcMonUncoverAll()
     if (o.mb != "") {                             ; brightness of single screens: "1=30,2=0"
         for ix, pair in StrSplit(o.mb, ",") {
             qq := InStr(pair, "=")
@@ -1419,20 +1423,62 @@ PcBlackOn() {
     Gui, EB:+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000
     Gui, EB:Color, 000000
     Gui, EB:Show, x%vx% y%vy% w%vw% h%vh% NoActivate
+    PcCursorHide()
+    pcBlack := 1
+}
+; the mouse cursor: hidden (system cursors replaced by empty ones) or back to normal
+PcCursorHide() {
+    global pcCurHid
+    if (pcCurHid)
+        return
     VarSetCapacity(andMask, 128, 0xFF)
     VarSetCapacity(xorMask, 128, 0)
     for i, id in [32512, 32513, 32514, 32515, 32516, 32640, 32641, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651] {
         hc := DllCall("CreateCursor", "Ptr", 0, "Int", 0, "Int", 0, "Int", 32, "Int", 32, "Ptr", &andMask, "Ptr", &xorMask, "Ptr")
         DllCall("SetSystemCursor", "Ptr", hc, "UInt", id)
     }
-    pcBlack := 1
+    pcCurHid := 1
+}
+PcCursorShow() {
+    global pcCurHid
+    if (!pcCurHid)
+        return
+    DllCall("SystemParametersInfo", "UInt", 0x57, "UInt", 0, "Ptr", 0, "UInt", 0)     ; the normal cursors come back
+    pcCurHid := 0
+}
+; while a single screen is covered black the mouse is hidden whenever it is on that screen (and shown on the others)
+PcCovTick() {
+    global pcMonCov, pcBlack
+    if (pcBlack)
+        return
+    any := 0
+    inCov := 0
+    CoordMode, Mouse, Screen
+    MouseGetPos, mx, my
+    if (IsObject(pcMonCov)) {
+        for key, v in pcMonCov {
+            if (v) {
+                any := 1
+                mi := SubStr(key, 2) + 0
+                SysGet, cm, Monitor, %mi%
+                if (mx >= cmLeft && mx < cmRight && my >= cmTop && my < cmBottom)
+                    inCov := 1
+            }
+        }
+    }
+    if (inCov)
+        PcCursorHide()
+    else
+        PcCursorShow()
+    if (!any)
+        SetTimer, PcCovTimer, Off
 }
 PcBlackOff() {
     global pcBlack
     if (!pcBlack)
         return
     Gui, EB:Destroy
-    DllCall("SystemParametersInfo", "UInt", 0x57, "UInt", 0, "Ptr", 0, "UInt", 0)     ; the normal cursors come back
+    PcCursorShow()
     pcBlack := 0
 }
 
@@ -1653,14 +1699,18 @@ PcMonCover(i, on) {
             return
         gn := "MC" . i
         Gui, %gn%:Destroy
-        Gui, %gn%:+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000
+        Gui, %gn%:+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x20 +E0x08000000 +LastFound
         Gui, %gn%:Color, 000000
         Gui, %gn%:Show, x%mLeft% y%mTop% w%mw% h%mh% NoActivate
+        hw := WinExist()
+        DllCall("SetWindowPos", "Ptr", hw, "Ptr", -1, "Int", mLeft, "Int", mTop, "Int", mw, "Int", mh, "UInt", 0x0010)    ; exactly this screen's rectangle, above everything (no focus)
         pcMonCov[key] := 1
+        SetTimer, PcCovTimer, 150
     } else if (pcMonCov[key]) {
         gn := "MC" . i
         Gui, %gn%:Destroy
         pcMonCov[key] := 0
+        SetTimer, PcCovTimer, 150
     }
 }
 PcMonUncoverAll() {
@@ -2231,6 +2281,9 @@ return
 
 PcMonTimer:
 PcMonTick()
+return
+PcCovTimer:
+PcCovTick()
 return
 
 PcMonBootL:
