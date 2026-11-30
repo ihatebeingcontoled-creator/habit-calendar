@@ -16380,8 +16380,9 @@ textarea{background:rgba(20,33,61,.05);border-color:rgba(20,33,61,.2)}
 .sl:first-child::after,.sl:nth-child(20)::after{content:"";position:absolute;top:0;bottom:0;width:4px;background:#080a10;z-index:9}
 .sl:first-child::after{left:0}.sl:nth-child(20)::after{right:0}
 /* brightness sliders: dot 1 = BLACK (far left edge), dot 2 = lowest normal brightness */
-.bw{position:relative}.rs{--th:22px}#mon .mpl .rs{--th:16px}
+.bw{position:relative;line-height:0}.bw input{display:block;margin:0}.rs{--th:22px}#mon .mpl .rs{--th:16px}
 .bdot{position:absolute;top:50%;margin-top:-4px;left:calc(var(--th)/2 + (100% - var(--th))*var(--p)/100 - 4px);width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(8,12,28,.8);pointer-events:none;z-index:2}.bdot[style*="--p:0"]{background:#05070d;box-shadow:0 0 0 1.5px #fff}
+.sc2 .cd{align-items:center}.kp{margin-left:10px;font:700 12px var(--font-d);padding:5px 12px;border-radius:99px;border:1px solid rgba(20,33,61,.3);background:#fff;color:#14213d}
 .wl{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .3s}
 .wl.on{opacity:1}
 .wl.mw{inset:auto;top:0;height:100%;width:420px}
@@ -16868,12 +16869,13 @@ function renderTop(){
       h+='<div class="'+cls+'"><div class="sh"><b>'+esc(title)+'</b>'+state+'</div>'
         +(chips.length?'<div class="chips">'+chips.map(function(c){return '<span>'+esc(c)+'</span>'}).join('')+'</div>':'')
         +(sr?stepsHtml():'')
-        +(left>0?'<div class="cd"><span>Auto-SAFE puts everything back in</span><b>'+fmtLeft(left)+'</b></div><div class="bar"><i style="width:'+Math.max(0,Math.min(100,left/300*100)).toFixed(1)+'%"></i></div>':'')
+        +(left>0?'<div class="cd"><span>Auto-SAFE puts everything back in</span><b>'+fmtLeft(left)+'</b><button type="button" class="kp">Cancel</button></div><div class="bar"><i style="width:'+Math.max(0,Math.min(100,left/300*100)).toFixed(1)+'%"></i></div>':'')
         +'</div>';
     }
   }
   if(h!==topSig){topSig=h;$('over').innerHTML=h}
 }
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.kp');if(!b)return;e.preventDefault();b.disabled=true;b.textContent='Sending…';send({a:'keep'},{chips:['Automatic reset cancelled'],title:'Stays until SAFE'});limit={left:0,at:Date.now()}},true);
 function stepsHtml(){
   var s1=!!safeRun.first,s2=s1&&st.ack>=safeRun.first,s3=!!safeRun.doneAt;
   function sp(on,bad,txt){return '<span class="'+(on?'on':bad?'bad':'')+'"><i></i>'+txt+'</span>'}
