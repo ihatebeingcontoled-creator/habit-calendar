@@ -16374,7 +16374,7 @@ textarea{background:rgba(20,33,61,.05);border-color:rgba(20,33,61,.2)}
 .wpf{opacity:0;transition:opacity .6s}
 #app.fish .wpf{opacity:1}
 /* thicker monitor frame: top/bottom borders 9px (content size unchanged) + two dark end strips */
-.sl{height:160px;top:-5px;border-top-width:9px;border-bottom-width:9px}
+.sl{height:155px;top:0;border-top-width:4px;border-bottom-width:9px}
 .sl{width:25px;left:198px}
 .sl:first-child{border-left:0}.sl:last-child{border-right:0}
 .sl:first-child::after,.sl:last-child::after{content:"";position:absolute;top:0;bottom:0;width:4px;background:#080a10;z-index:9}
@@ -16382,6 +16382,21 @@ textarea{background:rgba(20,33,61,.05);border-color:rgba(20,33,61,.2)}
 /* brightness sliders: dot 1 = BLACK (far left edge), dot 2 = lowest normal brightness */
 .bw{position:relative}.rs{--th:22px}#mon .mpl .rs{--th:16px}
 .bdot{position:absolute;top:50%;margin-top:-2.5px;left:calc(var(--th)/2 + (100% - var(--th))*var(--p)/100 - 2.5px);width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(8,12,28,.75);pointer-events:none;z-index:2}
+.apps{position:absolute;left:50%;bottom:9px;transform:translateX(-50%);display:flex;gap:4px;justify-content:center;max-width:92%;z-index:4;pointer-events:none;opacity:0;transition:opacity .3s}
+.apps.on{opacity:1}
+.apps i{font:700 12px var(--font-d);font-style:normal;padding:2px 8px;border-radius:99px;background:rgba(8,12,28,.6);color:#fff;white-space:nowrap}
+#mApps{left:210px;bottom:auto;top:113px;transform:translateX(-50%) translateZ(34px)}
+#mApps i{font-size:9px;padding:2px 7px}
+#app[data-p="lap"] #lApps,#app[data-p="mon"] #mApps,#app[data-p="send"] #mApps,#app.emgk .apps,#lid.dark #lApps,#mon.dark #mApps{opacity:0!important}
+/* CPU & Fans: two columns split exactly in the middle */
+.two2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
+.two2>.blk,.two2>.sc,.two2>*{min-width:0}
+#vFanNow{white-space:normal;text-align:right;font-size:.82em;line-height:1.15;min-width:0}
+/* the drop shadow under the laptop base showed as odd dark wedges at its bottom corners */
+#base,#app.on #base{box-shadow:none!important}
+/* laptop hinges: two metal hinges join the lid to the base at the bottom corners */
+#lid .hg{position:absolute;bottom:-7px;width:46px;height:14px;border-radius:4px;background:linear-gradient(180deg,#566083 0,#2a3042 45%,#12151f 100%);border:1px solid #070910;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);pointer-events:none;transform:translateZ(-1px)}
+#lid .hg.l{left:14px}#lid .hg.r{right:14px}
 #bv{gap:6px}
 .bvw[data-v=emg].show{display:grid;grid-template-columns:1fr 1fr;column-gap:12px;row-gap:3px;grid-auto-flow:dense;align-content:start}
 .bvw[data-v=emg] .rw:first-child,.bvw[data-v=emg]>:has(input[type=range]),.bvw[data-v=emg] .nt{grid-column:1/-1}
@@ -16852,10 +16867,22 @@ function stepsHtml(){
   function sp(on,bad,txt){return '<span class="'+(on?'on':bad?'bad':'')+'"><i></i>'+txt+'</span>'}
   return '<div class="steps">'+sp(s1,0,s1?'Sent':'Sending…')+sp(s2,s1&&safeRun.fail,s2?'PC got it':safeRun.tries>1?'Sent again…':'PC got it?')+sp(s3,s2&&safeRun.fail,s3?'Done twice':'Running x2…')+'</div>';
 }
+/* programs open on each screen (small labels at the bottom middle of the screen, hidden while that screen's settings are open) */
+var PRETTY={chrome:'Chrome',msedge:'Edge',firefox:'Firefox',explorer:'File Explorer',code:'VS Code',discord:'Discord',spotify:'Spotify',robloxplayerbeta:'Roblox',notepad:'Notepad',steam:'Steam',taskmgr:'Task Manager',windowsterminal:'Terminal',cmd:'Terminal',powershell:'PowerShell',whatsapp:'WhatsApp',telegram:'Telegram',obs64:'OBS',gta5:'GTA V',gta5_enhanced:'GTA V',vlc:'VLC',opera:'Opera',brave:'Brave'};
+function appName(n){return PRETTY[n]||(n.charAt(0).toUpperCase()+n.slice(1))}
+(function(){['l','r'].forEach(function(c){var h=document.createElement('i');h.className='hg '+c;$('lid').appendChild(h)})})();
+(function(){var ls=$('lid').querySelector('.scr'),a=document.createElement('div');a.className='apps';a.id='lApps';ls.appendChild(a);
+  var b=document.createElement('div');b.className='apps';b.id='mApps';mon.appendChild(b)})();
+function paintApps(){
+  var ap=tele&&tele.ap||{};
+  [['l','lApps'],['x','mApps']].forEach(function(p){var el=$(p[1]);if(!el)return;var m=monOf(p[0]),list=m&&ap[m.i]||[];
+    var key=list.join('|');if(el._k!==key){el._k=key;el.textContent='';list.slice(0,3).forEach(function(n){var i=document.createElement('i');i.textContent=appName(n);el.appendChild(i)})}
+    el.classList.toggle('on',!!list.length&&conn==='on'&&fresh())})
+}
 function paint(){
   document.querySelectorAll('[data-ctl]').forEach(paintCtl);
   document.querySelectorAll('[data-val]').forEach(paintVal);
-  paintVisuals();paintSend();paintStat();renderTop();paintPill();
+  paintVisuals();paintSend();paintStat();renderTop();paintPill();paintApps();
   var kn=$('keyNote');if(kn)text(kn,tele&&tele.fi?'Tap a key to send it to the PC.':'These only work while your Fisch bot script is running on the PC.');
   var l=monList(),sig=l.map(function(m){return m.i+m.k}).join('|');
   var sn=$('scanNote');if(sn){if(scanAt&&Date.now()-scanAt<6000&&sig===monSig){text(sn,'Looking for screens…')}else{scanAt=0;text(sn,!tele?'Waiting for the PC…':l.length?l.length+' screen'+(l.length>1?'s':'')+' found':'No screens found yet – press Look again');var sb=document.querySelector('[data-ctl="scan"]');if(sb&&sb.textContent==='Looking…')sb.textContent='Look again'}}
