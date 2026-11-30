@@ -118,7 +118,7 @@ function ensurePc(db) {
 const PC_VIEWER_MS = 15000;                       // the phone screen counts as "open" for this long after its last signal
 const PC_KEYS = ['F1', 'F2', 'F3'];               // the only keys the PC program may press for the Fisch bot
 function pcClean(b) {
-  if (!b || !['apply', 'emergency', 'safe'].includes(b.a)) return null;
+  if (!b || !['apply', 'emergency', 'safe', 'scan'].includes(b.a)) return null;
   const num = (v, lo, hi, d) => { const n = Math.round(Number(v)); return n >= lo && n <= hi ? n : d; };
   return {
     a: b.a,
@@ -129,7 +129,9 @@ function pcClean(b) {
     b: num(b.b, -1, 1, -1),                       // black screen (Fisch bot F3): -1 = leave, 0 = off, 1 = on
     fm: b.fm ? 1 : 0,                             // manual fan speed on
     fs: num(b.fs, 0, 100, 50),                    // manual fan speed (percent)
-    e: num(b.e, 1, 100, 30),                      // EMERGENCY: CPU limit (percent)
+    bm: num(b.bm, -1, 1, -1),                     // black mode (all screens black, no mouse): -1 = leave, 0 = off, 1 = on
+    mb: typeof b.mb === 'string' && /^[0-9]{1,2}=[0-9]{1,3}(,[0-9]{1,2}=[0-9]{1,3}){0,7}$/.test(b.mb) ? b.mb : '',   // screen brightness: '1=30,2=0' (screen number = percent)
+    e: num(b.e, 1, 100, 100),                      // EMERGENCY: CPU limit (percent)
     es: b.es === 0 ? 0 : 1,                       // EMERGENCY: sound to 0
     ek: b.ek === 0 ? 0 : 1,                       // EMERGENCY: black overlay
     eg: b.eg === 0 ? 0 : 1,                       // EMERGENCY: lock GPU clocks
@@ -137,7 +139,7 @@ function pcClean(b) {
     k: Array.isArray(b.k) ? [...new Set(b.k.filter((x) => PC_KEYS.includes(x)))] : [],   // keys to press once
   };
 }
-const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';fm:' + c.fm + ';fs:' + c.fs + ';es:' + c.es + ';ek:' + c.ek + ';e:' + c.e + ';eg:' + c.eg + ';ef:' + c.ef + ';k:' + c.k.join(',');
+const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';fm:' + c.fm + ';fs:' + c.fs + ';bm:' + c.bm + ';mb:' + c.mb + ';es:' + c.es + ';ek:' + c.ek + ';e:' + c.e + ';eg:' + c.eg + ';ef:' + c.ef + ';k:' + c.k.join(',');
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
@@ -289,7 +291,7 @@ export async function onRequest({ request, env }) {
         const i = ln.indexOf('=');
         if (i < 1) continue;
         const k = ln.slice(0, i), v = ln.slice(i + 1).replace(/\r$/, '');
-        if (k === 'tele' && v.length <= 600) { try { const o = JSON.parse(v); if (o && typeof o === 'object') tele = v; } catch (e) {} }
+        if (k === 'tele' && v.length <= 1800) { try { const o = JSON.parse(v); if (o && typeof o === 'object') tele = v; } catch (e) {} }
         else if (k === 'ack') ack = parseInt(v, 10) || 0;
         else if (k === 'ackms') ackms = parseInt(v, 10) || 0;
       }
@@ -615,6 +617,10 @@ QuitApp:
 ; FORCE quit: no waiting for anything (the cursor and the sound are given back first, that is instant).
 PcBlackOff()
 PcMuteOff()
+if (PcMonDimmed()) {
+    SetTimer, HardKill, -4000, 100
+    PcMonRestore()
+}
 ;  If a limit is on, a hidden command (not waited for) puts the CPU / GPU back first.
 if (pcCapOn || pcFans || pcEm || pcGpu || pcFanMan)
     Run, %ComSpec% /c powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100 & powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100 & powercfg /setactive SCHEME_CURRENT,, Hide
@@ -1017,6 +1023,16 @@ Http(method, path, body := "") {
 PcInit() {
     global pcAdmin, pcOk, hAcpi, pcOrigMode, pcViewer, pcPeriod, pcSeqInit, pcSeq, pcAckSeq, pcAckMs, pcTeleAt
     global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcBusy, pcReq, pcWmiT, pcWmiAt, pcBarHwnd, PcBarTxt
+    global pcMons, pcMonOrig, pcMonJson, pcMonScanAt, pcSafeDone, pcSafeSeq, pcMonGen, pcMonBusy, pcMonFail
+    pcMons := []
+    pcMonOrig := {}
+    pcMonFail := {}
+    pcMonGen := 0
+    pcMonBusy := 0
+    pcMonJson := "[]"
+    pcMonScanAt := 0
+    pcSafeDone := 0
+    pcSafeSeq := 0
     pcAdmin := A_IsAdmin ? 1 : 0
     hAcpi := 0
     pcOk := 0
@@ -1050,12 +1066,15 @@ PcInit() {
     Gui, PB:Font, s11 w600 cFFFFFF, Segoe UI
     Gui, PB:Add, Text, vPcBarTxt w%tw% h44, .
     SetTimer, PcTimer, 1000
+    SetTimer, PcMonTimer, 5000
+    SetTimer, PcMonBootL, -5000                   ; a screen left dark by an earlier crash gets its brightness back
 }
 
 PcCleanup() {
     global pcCapOn, pcFans, pcEm, pcGpu, hAcpi, pcFanMan, pcBlack, pcMuted
     PcBlackOff()
     PcMuteOff()
+    PcMonRestore()
     if (pcCapOn || pcFans || pcEm || pcGpu || pcFanMan)
         PcSafe()
     if (hAcpi)
@@ -1117,6 +1136,13 @@ PcSync() {
         recv := (srvNow - sent) + rtt // 2    ; how long the data took from the moment the site had it until it reached this PC
         if (recv < 0)
             recv := 0
+        if (recv > 90000 && !InStr(cmd, "a:safe")) {
+            ; SAFETY: a command that waited more than 90 seconds (the PC was asleep or offline) is NOT run any more, it could surprise you. SAFE always runs.
+            pcAckSeq := seq
+            pcAckMs := recv
+            PcShow("Old command ignored", "It was sent " . (recv // 1000) . " seconds ago, so it was NOT run", "7A4B00")
+            return 2
+        }
         PcApply(cmd, recv)
         pcAckSeq := seq
         pcAckMs := recv
@@ -1126,17 +1152,17 @@ PcSync() {
 }
 
 PcTick() {
-    global pcBusy, pcViewer, pcPeriod, pcCapOn, pcFans, pcGpu, pcEm, pcLimSince, pcFanMan, pcBlack, pcMuted
+    global pcBusy, pcViewer, pcPeriod, pcCapOn, pcFans, pcGpu, pcEm, pcLimSince, pcFanMan, pcBlack, pcMuted, pcMonScanAt
     if (pcBusy)
         return
     pcBusy := 1
     ; SAFETY: nothing stays limited longer than 5 minutes (CPU limit, fans off, GPU lock or EMERGENCY) - it goes back to normal by itself
-    if (pcCapOn || pcFans || pcGpu || pcEm || pcFanMan || pcBlack || pcMuted) {
+    if (pcCapOn || pcFans || pcGpu || pcEm || pcFanMan || pcBlack || pcMuted || PcMonDimmed()) {
         if (!pcLimSince)
             pcLimSince := A_TickCount
         else if (A_TickCount - pcLimSince >= 300000) {
-            PcSafe()
-            PcShow("5 minute limit reached", "SAFE:  CPU, GPU and fans back to normal automatically", "14532D")
+            PcShow("5 minute limit reached", "SAFE:  putting everything back automatically ...", "14532D")
+            PcSafeTwice()
             pcLimSince := 0
         }
     } else
@@ -1145,6 +1171,8 @@ PcTick() {
     if (res = 2)
         PcSync()
     pcBusy := 0
+    if (pcViewer && !pcMonScanAt)
+        SetTimer, PcMonTimer, -100
     want := pcViewer ? 250 : 5000
     if (want != pcPeriod) {
         pcPeriod := want
@@ -1173,7 +1201,7 @@ PcHttp(body) {
 }
 
 PcTele() {
-    global pcCapOn, pcCap, pcFans, pcEm, pcAdmin, pcOk, pcGpu, pcThresh, pcSeq, pcFanMan, pcFanSpd
+    global pcCapOn, pcCap, pcFans, pcEm, pcAdmin, pcOk, pcGpu, pcThresh, pcSeq, pcFanMan, pcFanSpd, pcBlack, pcMuted, pcSafeDone, pcMonJson
     t := PcGetTemp()
     u := PcCpuLoad()
     fh := FischFind()
@@ -1187,12 +1215,12 @@ PcTele() {
     ramP := NumGet(ms, 4, "UInt")
     ramT := Round(NumGet(ms, 8, "UInt64") / 1073741824, 1)
     ramU := Round((NumGet(ms, 8, "UInt64") - NumGet(ms, 16, "UInt64")) / 1073741824, 1)
-    return "{""t"":" . t . ",""u"":" . u . ",""r"":" . ramP . ",""ru"":" . ramU . ",""rt"":" . ramT . ",""co"":" . pcCapOn . ",""c"":" . pcCap . ",""fc"":" . PcFanRpm(0x00110013) . ",""fg"":" . PcFanRpm(0x00110014) . ",""f"":" . pcFans . ",""fm"":" . (pcFanMan + 0) . ",""fs"":" . (pcFanSpd + 0) . ",""th"":" . pcThresh . ",""em"":" . pcEm . ",""gp"":" . pcGpu . ",""ad"":" . pcAdmin . ",""ok"":" . pcOk . ",""fi"":" . fi . ",""bk"":" . bl . ",""sq"":" . pcSeq . "}"
+    return "{""t"":" . t . ",""u"":" . u . ",""r"":" . ramP . ",""ru"":" . ramU . ",""rt"":" . ramT . ",""co"":" . pcCapOn . ",""c"":" . pcCap . ",""fc"":" . PcFanRpm(0x00110013) . ",""fg"":" . PcFanRpm(0x00110014) . ",""f"":" . pcFans . ",""fm"":" . (pcFanMan + 0) . ",""fs"":" . (pcFanSpd + 0) . ",""th"":" . pcThresh . ",""em"":" . pcEm . ",""gp"":" . pcGpu . ",""ad"":" . pcAdmin . ",""ok"":" . pcOk . ",""fi"":" . fi . ",""bk"":" . bl . ",""bl"":" . (pcBlack + 0) . ",""mu"":" . (pcMuted + 0) . ",""lm"":" . PcLimLeft() . ",""sd"":" . (pcSafeDone + 0) . ",""mo"":" . ((pcMonJson != "") ? pcMonJson : "[]") . ",""sq"":" . pcSeq . "}"
 }
 
 ; carries out one command from the phone and shows the bar at the bottom of the screen
 PcApply(cmd, recv) {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcBlack, pcSeq, pcSafeSeq, pcMonScanAt
     o := {}
     for i, part in StrSplit(cmd, ";") {
         p := InStr(part, ":")
@@ -1210,9 +1238,18 @@ PcApply(cmd, recv) {
         return
     }
     if (act = "safe") {
-        ; answer at once (bottom bar now, phone gets its "received" right away) and do the slow reset in its own thread
-        PcShow(head, "SAFE:  resetting now ...", "14532D")
-        SetTimer, PcDoSafe, -1, 5
+        ; 1) at once: black screen off, mouse + sound back (quick)   2) the answer goes out to the phone   3) the slow reset runs TWICE in its own thread
+        PcInstantSafe()
+        PcFlagsNormal()
+        PcShow(head, "SAFE:  resetting now (it runs twice, to be sure) ...", "14532D")
+        pcSafeSeq := pcSeq
+        SetTimer, PcDoSafe, -700, 5
+        return
+    }
+    if (act = "scan") {                           ; the phone asked to look for the screens again
+        pcMonScanAt := 0
+        SetTimer, PcMonTimer, -50
+        PcShow(head, "Looking for screens ...", "1F3A5F")
         return
     }
     todo := ""
@@ -1270,6 +1307,33 @@ PcApply(cmd, recv) {
         todo .= "fans ON   "
     }
     pcThresh := th
+    bm := o.bm + 0                                ; black mode from the phone: 1 = on, 0 = off, -1 / empty = leave it
+    if (o.bm != "" && bm >= 0) {
+        if (bm && !pcBlack) {
+            PcBlackOn()
+            todo .= "black screen ON   "
+        } else if (!bm && pcBlack) {
+            PcBlackOff()
+            todo .= "black screen OFF   "
+            if (o.mb = "" && PcMonDimmed()) {     ; the screens that were made darker come back too (unless you set them by hand in the same send)
+                PcMonRestore()
+                todo .= "screens back to normal brightness   "
+            }
+        }
+    }
+    if (o.mb != "") {                             ; brightness of single screens: "1=30,2=0"
+        for ix, pair in StrSplit(o.mb, ",") {
+            qq := InStr(pair, "=")
+            if (qq > 1) {
+                mi := SubStr(pair, 1, qq - 1) + 0
+                mv := SubStr(pair, qq + 1) + 0
+                if (PcMonSet(mi, mv))
+                    todo .= "screen " . mi . " brightness " . mv . "%   "
+                else
+                    todo .= "screen " . mi . ": brightness not available   "
+            }
+        }
+    }
     fh := FischFind()
     bk := o.b + 0
     if (o.b != "" && bk >= 0) {
@@ -1321,11 +1385,11 @@ PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
     if (eg)
         PcGpuLock(1)
     if (ek)
-        PcBlackDim()                              ; laptop backlight to the lowest (last, it can be slow)
+        PcMonDimAll()                             ; every screen to its lowest brightness (last, it can be slow)
     pcEm := 1
 }
 
-; ---------- black overlay on every screen, hidden mouse cursor, laptop backlight (same as BLACK_F2.ahk) ----------
+; ---------- black overlay on every screen + hidden mouse cursor (same as BLACK_F2.ahk) ----------
 PcBlackOn() {
     global pcBlack
     if (pcBlack)
@@ -1347,38 +1411,308 @@ PcBlackOn() {
     }
     pcBlack := 1
 }
-PcBlackDim() {
-    global pcBr
-    if (pcBr != "" && pcBr >= 0)
-        return
-    pcBr := -1
-    try {
-        for o in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT CurrentBrightness FROM WmiMonitorBrightness", , 48)
-            pcBr := o.CurrentBrightness
-        if (pcBr >= 0) {
-            for o in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT * FROM WmiMonitorBrightnessMethods", , 48)
-                o.WmiSetBrightness(1, 0)
-        }
-    } catch e {
-    }
-}
 PcBlackOff() {
-    global pcBlack, pcBr
-    if (!pcBlack && !(pcBr != "" && pcBr >= 0))
+    global pcBlack
+    if (!pcBlack)
         return
     Gui, EB:Destroy
     DllCall("SystemParametersInfo", "UInt", 0x57, "UInt", 0, "Ptr", 0, "UInt", 0)     ; the normal cursors come back
     pcBlack := 0
-    if (pcBr != "" && pcBr >= 0) {
-        b := pcBr
-        pcBr := -1
+}
+
+; ============================================================================================================
+;  SCREENS: the list of monitors and the brightness of each one (the phone can set every monitor on its own)
+;   "l" = the laptop's own screen (Windows brightness)       "x" = an external monitor (DDC/CI: must be switched ON in the
+;   monitor's own menu)       "-" = this screen can not be dimmed from here (it can still be covered black)
+;   The normal brightness of a screen is remembered the moment it is made darker. It is also written to a tiny file in
+;   %AppData% (only while a screen is dark), so even if this script is closed or crashes, the next start puts it back.
+; ============================================================================================================
+
+; DDC/CI: pct < 0 reads the brightness of monitor number i (0-100, or -1 when the monitor does not answer); pct >= 0 sets it
+PcDdc(i, pct := -1) {
+    static loaded := 0
+    if (!loaded) {
+        DllCall("LoadLibrary", "Str", "dxva2.dll")
+        loaded := 1
+    }
+    dx := "dxva2" . Chr(92)
+    SysGet, m, Monitor, %i%
+    cx := (mLeft + mRight) // 2
+    cy := (mTop + mBottom) // 2
+    hm := DllCall("MonitorFromPoint", "Int64", (cy << 32) | (cx & 0xFFFFFFFF), "UInt", 2, "Ptr")
+    res := -1
+    n := 0
+    if (hm && DllCall(dx . "GetNumberOfPhysicalMonitorsFromHMONITOR", "Ptr", hm, "UInt*", n) && n > 0) {
+        VarSetCapacity(pm, n * (A_PtrSize + 256), 0)
+        if (DllCall(dx . "GetPhysicalMonitorsFromHMONITOR", "Ptr", hm, "UInt", n, "Ptr", &pm)) {
+            hp := NumGet(pm, 0, "Ptr")
+            mn := 0
+            cur := 0
+            mx := 0
+            if (DllCall(dx . "GetMonitorBrightness", "Ptr", hp, "UInt*", mn, "UInt*", cur, "UInt*", mx)) {
+                if (pct < 0) {
+                    res := (mx > mn) ? Round((cur - mn) * 100 / (mx - mn)) : cur
+                } else {
+                    DllCall(dx . "SetMonitorBrightness", "Ptr", hp, "UInt", mn + Round((mx - mn) * pct / 100))
+                    res := pct
+                }
+            }
+            DllCall(dx . "DestroyPhysicalMonitors", "UInt", n, "Ptr", &pm)
+        }
+    }
+    return res
+}
+
+; the laptop's own screen through Windows: pct < 0 reads the brightness (0-100 or -1), pct >= 0 sets it
+PcWmiBr(pct := -1) {
+    try {
+        if (pct < 0) {
+            for o in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT CurrentBrightness FROM WmiMonitorBrightness", , 48)
+                return o.CurrentBrightness
+            return -1
+        }
+        for o in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT * FROM WmiMonitorBrightnessMethods", , 48)
+            o.WmiSetBrightness(1, pct)
+        return 1
+    } catch e {
+        return -1
+    }
+}
+
+; the PnP id of the display that is plugged into monitor number i (for example AUO3D1D), used to find the laptop's own screen
+PcMonPnp(i) {
+    SysGet, nm, MonitorName, %i%
+    VarSetCapacity(dd, 840, 0)
+    NumPut(840, dd, 0, "UInt")
+    if (!DllCall("EnumDisplayDevicesW", "WStr", nm, "UInt", 0, "Ptr", &dd, "UInt", 0))
+        return ""
+    id := StrGet(&dd + 328, 128, "UTF-16")
+    parts := StrSplit(id, Chr(92))
+    p := parts[2]
+    StringUpper, p, p
+    return p
+}
+
+; looks at every monitor (this can take a second or two, so it only runs while the phone screen is open, then once a minute)
+PcMonScan() {
+    global pcMons, pcMonScanAt, pcMonGen, pcMonBusy
+    static intern := "", internN := -1
+    if (pcMonBusy)                                ; a brightness change is running right now: look again a bit later
+        return
+    gen0 := pcMonGen
+    pcMonScanAt := A_TickCount
+    if (internN < 0) {
+        intern := {}
+        internN := 0
         try {
-            for o in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT * FROM WmiMonitorBrightnessMethods", , 48)
-                o.WmiSetBrightness(1, b)
+            for o in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT InstanceName FROM WmiMonitorBrightness", , 48) {
+                ps := StrSplit(o.InstanceName, Chr(92))
+                pn := ps[2]
+                StringUpper, pn, pn
+                intern[pn] := 1
+                internN += 1
+            }
         } catch e {
         }
     }
+    SysGet, mc, MonitorCount
+    list := []
+    wmiBr := -2
+    anyPnp := 0
+    gotLap := 0
+    Loop, %mc% {
+        i := A_Index
+        SysGet, m, Monitor, %i%
+        pnp := PcMonPnp(i)
+        if (pnp != "")
+            anyPnp := 1
+        k := "-"
+        b := -1
+        if (internN > 0 && pnp != "" && intern.HasKey(pnp)) {
+            if (wmiBr = -2)
+                wmiBr := PcWmiBr()
+            if (wmiBr >= 0) {
+                k := "l"
+                b := wmiBr
+                gotLap := 1
+            }
+        } else {
+            d := PcDdc(i)
+            if (d >= 0) {
+                k := "x"
+                b := d
+            }
+        }
+        list[i] := {i: i, k: k, b: b, w: mRight - mLeft, h: mBottom - mTop}
+    }
+    if (internN > 0 && !anyPnp && !gotLap) {          ; no way to tell the screens apart: the first one that has no DDC/CI is the laptop's
+        for idx, mo in list {
+            if (mo.k = "-") {
+                if (wmiBr = -2)
+                    wmiBr := PcWmiBr()
+                if (wmiBr >= 0) {
+                    mo.k := "l"
+                    mo.b := wmiBr
+                }
+                break
+            }
+        }
+    }
+    if (gen0 != pcMonGen || pcMonBusy) {          ; a brightness was changed while we were looking: these numbers are old, look again soon
+        pcMonScanAt := A_TickCount - 50000
+        return
+    }
+    pcMons := list
+    PcMonMakeJson()
 }
+
+; the list as JSON for the phone: i = number, k = kind, b = brightness now, o = the normal brightness it will go back to (or -1), w x h = size, p = main screen
+PcMonMakeJson() {
+    global pcMons, pcMonOrig, pcMonJson
+    q := Chr(34)
+    SysGet, prim, MonitorPrimary
+    js := ""
+    if (IsObject(pcMons)) {
+        for idx, mo in pcMons {
+            o := -1
+            key := "m" . mo.i
+            if (IsObject(pcMonOrig) && pcMonOrig.HasKey(key))
+                o := pcMonOrig[key]
+            if (js != "")
+                js .= ","
+            js .= "{" . q . "i" . q . ":" . mo.i . "," . q . "k" . q . ":" . q . mo.k . q . "," . q . "b" . q . ":" . mo.b . "," . q . "o" . q . ":" . o . "," . q . "w" . q . ":" . mo.w . "," . q . "h" . q . ":" . mo.h . "," . q . "p" . q . ":" . (mo.i = prim ? 1 : 0) . "}"
+        }
+    }
+    pcMonJson := "[" . js . "]"
+}
+
+; sets the brightness of monitor number i (0-100). The first time a screen goes darker its normal brightness is remembered, SAFE puts it back
+PcMonSet(i, pct, remember := 1) {
+    global pcMons, pcMonOrig, pcMonGen, pcMonBusy
+    pct := Round(pct)
+    if (pct < 0)
+        pct := 0
+    if (pct > 100)
+        pct := 100
+    if (!IsObject(pcMons))
+        return 0
+    kind := ""
+    cur := -1
+    for idx, mo in pcMons {
+        if (mo.i = i) {
+            kind := mo.k
+            cur := mo.b
+        }
+    }
+    if (kind = "" || kind = "-")
+        return 0
+    key := "m" . i
+    if (remember && !pcMonOrig.HasKey(key) && cur >= 0 && pct < cur) {
+        pcMonOrig[key] := cur
+        PcMonSave()
+    }
+    pcMonBusy += 1
+    if (kind = "l")
+        ok := (PcWmiBr(pct) >= 0)
+    else
+        ok := (PcDdc(i, pct) >= 0)
+    pcMonBusy -= 1
+    pcMonGen += 1
+    if (ok) {
+        for idx, mo in pcMons {
+            if (mo.i = i)
+                mo.b := pct
+        }
+    }
+    PcMonMakeJson()
+    return ok ? 1 : 0
+}
+
+; the normal brightness of the screens that were made darker is kept in a tiny file, so a crash can not leave a screen dark for good
+PcMonSave() {
+    global pcMonOrig
+    ini := A_AppData . Chr(92) . "screentime_screens.ini"
+    FileDelete, %ini%
+    if (IsObject(pcMonOrig)) {
+        for key, v in pcMonOrig
+            IniWrite, %v%, %ini%, orig, %key%
+    }
+}
+
+; at the start of the script: when it was closed or crashed while a screen was dark, put the normal brightness back
+PcMonBoot() {
+    ini := A_AppData . Chr(92) . "screentime_screens.ini"
+    if (!FileExist(ini))
+        return
+    PcMonScan()
+    Loop, 8 {
+        IniRead, v, %ini%, orig, m%A_Index%, none
+        if (v != "none" && v != "ERROR" && v != "")
+            PcMonSet(A_Index, v + 0, 0)
+    }
+    FileDelete, %ini%
+}
+
+; EMERGENCY: every screen that can be dimmed goes to its lowest brightness
+PcMonDimAll() {
+    global pcMons
+    if (!IsObject(pcMons) || !pcMons.MaxIndex())
+        PcMonScan()
+    if (!IsObject(pcMons))
+        return
+    for idx, mo in pcMons {
+        if (mo.k != "-")
+            PcMonSet(mo.i, 0)
+    }
+}
+
+; SAFE: every screen that was made darker goes back to its normal brightness. One that does not answer is tried again at the next SAFE (3 times at most)
+PcMonRestore() {
+    global pcMonOrig, pcMonFail
+    if (!IsObject(pcMonOrig))
+        return
+    keep := {}
+    for key, v in pcMonOrig {
+        if (PcMonSet(SubStr(key, 2) + 0, v, 0)) {
+            pcMonFail[key] := 0
+        } else {
+            n := pcMonFail[key] + 1
+            pcMonFail[key] := n
+            if (n < 4)
+                keep[key] := v
+        }
+    }
+    pcMonOrig := keep
+    PcMonSave()
+    PcMonMakeJson()
+}
+
+; 1 while at least one screen is darker than normal
+PcMonDimmed() {
+    global pcMonOrig
+    if (IsObject(pcMonOrig)) {
+        for key, v in pcMonOrig
+            return 1
+    }
+    return 0
+}
+
+PcMonTick() {
+    global pcViewer, pcMonScanAt
+    if (pcViewer && (!pcMonScanAt || A_TickCount - pcMonScanAt > 60000))
+        PcMonScan()
+    SetTimer, PcMonTimer, 5000
+}
+
+; seconds left until the 5-minute safety puts everything back (0 = nothing is limited)
+PcLimLeft() {
+    global pcLimSince
+    if (!pcLimSince)
+        return 0
+    left := 300 - (A_TickCount - pcLimSince) // 1000
+    return (left > 0) ? left : 0
+}
+
 PcMuteOn() {
     global pcMuted, pcVolSaved
     if (pcMuted)
@@ -1471,17 +1805,33 @@ PcNAcpi(h, dev, ByRef val, len) {
     DllCall("DeviceIoControl", "Ptr", h, "UInt", 0x0022240C, "Ptr", &buf, "UInt", sz, "Ptr", &out, "UInt", 16, "UInt*", ret, "Ptr", 0)
 }
 
-PcSafe() {
+; SAFE runs TWICE: the second pass checks everything again in case something did not take the first time
+PcSafeTwice() {
+    global pcSafeDone, pcSafeSeq
+    PcSafe()
+    Sleep, 700
+    PcSafe()
+    pcSafeDone := pcSafeSeq
+    PcShow("SAFE", "Done twice (checked 2 of 2):  black screen, sound, screens, CPU, GPU and fans are back to normal", "14532D")
+}
+
+; the phone sees "normal" at once (the real reset follows)
+PcFlagsNormal() {
     global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcLimSince, pcFanMan
-    PcInstantSafe()
     pcFanMan := 0
-    pcGpu := 0                                    ; the phone sees "normal" immediately, the reset itself follows
+    pcGpu := 0
     pcCapOn := 0
     pcCap := 100
     pcFans := 0
     pcThresh := 70
     pcEm := 0
     pcLimSince := 0
+}
+
+PcSafe() {
+    PcInstantSafe()
+    PcFlagsNormal()
+    PcMonRestore()                                ; every screen that was made darker gets its normal brightness back
     PcNormalExact()
 }
 
@@ -1727,8 +2077,15 @@ PcTick()
 return
 
 PcDoSafe:
-PcSafe()
-PcShow("SAFE", "Done:  CPU, GPU and fans back to normal", "14532D")
+PcSafeTwice()
+return
+
+PcMonTimer:
+PcMonTick()
+return
+
+PcMonBootL:
+PcMonBoot()
 return
 
 PcBarHide:
@@ -1736,8 +2093,7 @@ Gui, PB:Hide
 return
 
 PcSafeMenu:
-PcSafe()
-PcShow("Tray menu", "SAFE:  CPU, GPU and fans back to normal", "14532D")
+PcSafeTwice()
 return
 
 ; ============================================================================================================
@@ -1750,6 +2106,7 @@ $+F8::
     ShPresses += 1
     ShBanner("DETECTED Shift+F8  (#" . ShPresses . ")  -  resetting the PC...", "8B1A1A")
     SoundBeep, 1500, 80
+    PcMonRestore()                                ; screens that were made darker get their normal brightness back
     ShNormal()
     pcCapOn := 0, pcCap := 100, pcFans := 0, pcThresh := 70, pcEm := 0, pcGpu := 0, pcLimSince := 0, pcFanMan := 0   ; the phone screen now shows "normal" too
     ShBanner("DONE  -  PC is back to normal  (#" . ShPresses . ")", "14532D")
