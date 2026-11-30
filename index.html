@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 47 };</script>
+<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 48 };</script>
 <script>/* no browser right-click menu anywhere on the site (our own right-click editor / paste popups still work) */ window.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);</script>
   <meta charset="UTF-8" />
   <meta name="viewport" id="viewportMetaTag" content="width=device-width, initial-scale=1.0" />
@@ -1674,6 +1674,8 @@
        sitting on top of the date rather than a modal, per the request:
        "like a pop up 'ben's birthday'". Multiple birthdays on the same
        day just stack as separate tags. */
+    .holiday-badge { font-size: 10px; font-weight: 700; line-height: 1.25; margin-top: 2px; padding: 1px 4px; border-radius: 5px; background: #dcfce7; color: #166534; border: 1px solid rgba(22,101,52,0.2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    body.night-mode .holiday-badge { background: #0f2e1a; color: #86efac; border-color: rgba(134,239,172,0.3); }
     .birthday-badge {
       position: absolute; top: 6px; right: 5px; max-width: calc(100% - 24px);
       font-size: 8px; font-weight: 700; color: #92400e;
@@ -3449,6 +3451,21 @@ body.tb-bottom .au { top: 0 !important; bottom: calc(52px + env(safe-area-inset-
         </div>
       </div>
 
+      <button type="button" class="bd-row" id="hdRow"><span class="l">🎉 Holidays</span><span class="n" id="hdCount"></span><span class="c">▸</span></button>
+      <div class="bd-collapse" id="holidaysCollapse" hidden>
+        <div class="birthdays-panel">
+          <div class="birthdays-header">
+            <div class="birthdays-title">Holidays</div>
+            <label class="birthdays-toggle" title="Show holidays on the month view">
+              <input type="checkbox" id="holidaysShowToggle" checked>
+              <span class="birthdays-toggle-slider"></span>
+            </label>
+          </div>
+          <div class="birthdays-list" id="holidaysList"></div>
+          <button type="button" id="holidayAddOpenBtn" class="birthdays-open-add-btn">+ Add Holiday</button>
+        </div>
+      </div>
+
       <button type="button" class="bd-row" id="cgRow"><span class="l">🎨 Color Guide</span><span class="c">▸</span></button>
       <div class="bd-collapse" id="colorGuideCollapse" hidden>
         <div class="legend-title" id="colorGuideEl">Color Guide</div>
@@ -3910,6 +3927,7 @@ const PIP_MAX = 3;
       warnUnsavedChanges:      true,
       language:                'en',
       showBirthdays:           true,
+      showHolidays:            true,
       disableZoom:             false,
       liveSend:                false,
       emg:                     null,
@@ -4343,6 +4361,43 @@ const PIP_MAX = 3;
       await loadBirthdays();
     }
 
+    let holidaysData = [];
+
+    // Holidays live in their own D1 table (habit_holidays) and work exactly like birthdays.
+    async function loadHolidays() {
+      try {
+        const r = await fetch('/api/habits?resource=holidays', { cache: 'no-store' });
+        if (r.ok) {
+          const j = await r.json();
+          if (Array.isArray(j)) { holidaysData = j; BootCache.set('holidays', holidaysData); }
+        }
+      } catch { /* offline */ }
+    }
+
+    function holidaysForMonthDay(year, month, day) {
+      return holidaysData.filter((h) => {
+        if (h.month !== month || h.day !== day) return false;
+        if (h.repeatYearly === false) return h.year === year;
+        return true;
+      });
+    }
+
+    async function addHoliday(name, month, day, year, repeatYearly) {
+      const r = await fetch('/api/habits?resource=holidays', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, month, day, year, repeatYearly }),
+      });
+      if (!r.ok) throw new Error('Save failed: ' + r.status);
+      await loadHolidays();
+    }
+
+    async function deleteHoliday(id) {
+      const r = await fetch('/api/habits?resource=holidays&id=' + encodeURIComponent(id), { method: 'DELETE' });
+      if (!r.ok) throw new Error('Delete failed: ' + r.status);
+      await loadHolidays();
+    }
+
     const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
     function renderBirthdaysList() {
@@ -4397,6 +4452,84 @@ const PIP_MAX = 3;
         row.appendChild(date);
         row.appendChild(del);
         listEl.appendChild(row);
+      });
+    }
+
+    function renderHolidaysList() {
+      const listEl = document.getElementById('holidaysList');
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      if (!holidaysData.length) {
+        const empty = document.createElement('div');
+        empty.className = 'birthdays-empty';
+        empty.textContent = 'No holidays added yet.';
+        listEl.appendChild(empty);
+        return;
+      }
+      const sorted = holidaysData.slice().sort((a, b) => (a.month - b.month) || (a.day - b.day));
+      sorted.forEach((h) => {
+        const row = document.createElement('div');
+        row.className = 'birthdays-row';
+        const icon = document.createElement('span');
+        icon.className = 'birthdays-row-icon';
+        icon.textContent = '🎉';
+        const name = document.createElement('span');
+        name.className = 'birthdays-row-name';
+        name.textContent = h.name;
+        const date = document.createElement('span');
+        date.className = 'birthdays-row-date';
+        date.textContent = MONTH_SHORT[h.month - 1] + ' ' + h.day + (h.repeatYearly === false ? ', ' + h.year : '');
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'birthdays-row-del';
+        del.textContent = '×';
+        del.title = 'Delete';
+        del.addEventListener('click', async () => {
+          del.disabled = true;
+          try {
+            await deleteHoliday(h.id);
+            renderHolidaysList();
+            renderCalendar();
+          } catch {
+            del.disabled = false;
+          }
+        });
+        row.appendChild(icon);
+        row.appendChild(name);
+        row.appendChild(date);
+        row.appendChild(del);
+        listEl.appendChild(row);
+      });
+    }
+
+    function wireHolidaysPanel() {
+      const openBtn = document.getElementById('holidayAddOpenBtn');
+      const toggle  = document.getElementById('holidaysShowToggle');
+      if (!openBtn || !toggle) return;
+      openBtn.addEventListener('click', () => {
+        BirthdayPickerModal.open({
+          title: 'Add Holiday',
+          placeholder: 'e.g. Easter',
+          button: 'Add Holiday',
+          async onSave(name, month, day, year, repeatYearly) {
+            openBtn.disabled = true;
+            try {
+              await addHoliday(name, month, day, year, repeatYearly);
+              renderHolidaysList();
+              renderCalendar();
+              toast('🎉 ' + name + ' added!');
+            } catch {
+              toast('Failed to save holiday — please try again.', true);
+            } finally {
+              openBtn.disabled = false;
+            }
+          },
+        });
+      });
+      toggle.addEventListener('change', () => {
+        settings.showHolidays = toggle.checked;
+        saveSettingsToServer().catch(() => { /* local cache already updated */ });
+        renderCalendar();
       });
     }
 
@@ -4528,8 +4661,9 @@ const PIP_MAX = 3;
 
     /* live-feed refresh hooks (see the LIVE FEED script at the bottom of this file): each one re-reads its data and repaints in place */
     (window.__liveHooks = window.__liveHooks || {}).habits = async function () {
-      await Promise.all([loadAllHabits(), typeof loadBirthdays === 'function' ? loadBirthdays() : null]);
+      await Promise.all([loadAllHabits(), typeof loadBirthdays === 'function' ? loadBirthdays() : null, loadHolidays()]);
       try { renderBirthdaysList(); } catch (e) {}
+      try { renderHolidaysList(); } catch (e) {}
       try { renderCalendar(); } catch (e) {}
     };
     window.__liveHooks.events = async function () {
@@ -4736,6 +4870,17 @@ const PIP_MAX = 3;
           bBadge.textContent = '🎂 ' + bdays.map((b) => b.name).join(', ');
           bBadge.title = bdays.map((b) => b.name + "'s birthday").join(', ');
           cell.appendChild(bBadge);
+        }
+      }
+
+      if (settings.showHolidays !== false) {
+        const hdays = holidaysForMonthDay(viewYear, viewMonth + 1, d);
+        if (hdays.length) {
+          const hBadge = document.createElement('div');
+          hBadge.className = 'holiday-badge';
+          hBadge.textContent = '🎉 ' + hdays.map((h) => h.name).join(', ');
+          hBadge.title = hdays.map((h) => h.name).join(', ');
+          cell.appendChild(hBadge);
         }
       }
 
@@ -5197,8 +5342,9 @@ const PIP_MAX = 3;
 
       const bdays = birthdaysForMonthDay(parseInt(y), parseInt(m), parseInt(d));
       const bBanner = document.getElementById('modalBirthdayBanner');
-      if (bdays.length) {
-        bBanner.textContent = '🎂 ' + bdays.map((b) => b.name).join(', ');
+      const hdaysM = holidaysForMonthDay(parseInt(y), parseInt(m), parseInt(d));
+      if (bdays.length || hdaysM.length) {
+        bBanner.textContent = [bdays.length ? '🎂 ' + bdays.map((b) => b.name).join(', ') : '', hdaysM.length ? '🎉 ' + hdaysM.map((h) => h.name).join(', ') : ''].filter(Boolean).join('  ·  ');
         bBanner.style.display = '';
       } else {
         bBanner.style.display = 'none';
@@ -6005,6 +6151,7 @@ const PIP_MAX = 3;
     });
 
     wireBirthdaysPanel();
+    wireHolidaysPanel();
 
     (async () => {
       // 1) Hydrate from the last-known data so the very first paint is complete.
@@ -6014,6 +6161,7 @@ const PIP_MAX = 3;
         if (c.get('files')) allFiles = c.get('files');
         if (c.get('targets')) { targetsData = c.get('targets'); rebuildTargetsByField(); }
         if (c.get('birthdays')) birthdaysData = c.get('birthdays');
+        if (c.get('holidays')) holidaysData = c.get('holidays');
         if (c.get('settings')) settings = withLive(c.get('settings'));
         else settings = withLive({});
         pushLive();
@@ -6027,15 +6175,18 @@ const PIP_MAX = 3;
         const birthdaysToggleEl = document.getElementById('birthdaysShowToggle');
         if (birthdaysToggleEl) birthdaysToggleEl.checked = settings.showBirthdays;
         renderBirthdaysList();
+        const holidaysToggleEl = document.getElementById('holidaysShowToggle');
+        if (holidaysToggleEl) holidaysToggleEl.checked = settings.showHolidays !== false;
+        renderHolidaysList();
         try { renderCalendar(); } catch (e) {}
       };
       const hadCache = !!BootCache.get('habits');
-      const snap = () => JSON.stringify([habitsData, allFiles, targetsData, birthdaysData, settings]);
+      const snap = () => JSON.stringify([habitsData, allFiles, targetsData, birthdaysData, holidaysData, settings]);
       const before = snap();
       paintAll();
       window.__perf.painted = performance.now();
       // 2) Refresh from the server in the background.
-      await Promise.all([loadAllHabits(), loadAllFiles(), loadTargets(), loadSettingsFromServer(), loadBirthdays()]);
+      await Promise.all([loadAllHabits(), loadAllFiles(), loadTargets(), loadSettingsFromServer(), loadBirthdays(), loadHolidays()]);
       try {   // the Emergency options of this phone are newer than the saved ones (that save never arrived): send them again
         const loc = JSON.parse(localStorage.getItem('pcrEmg2') || 'null');
         if (loc && (+loc.u || 0) > (+((settings.emg || {}).u) || 0)) window.pcSaveEmg(loc);
@@ -7266,7 +7417,7 @@ const PIP_MAX = 3;
     const BirthdayPickerModal = (() => {
       let overlayEl = null;
       let calMonthLabel = null, calGridEl = null, yearlyToggle = null;
-      let nameTextarea = null, saveBtn = null;
+      let nameTextarea = null, saveBtn = null, titleEl = null;
       let calYear = 0, calMonth = 0, selectedDay = null;
       let onSaveCb = null;
 
@@ -7282,6 +7433,7 @@ const PIP_MAX = 3;
         const title = document.createElement('div');
         title.className = 'repeat-days-title';
         title.textContent = 'Add Birthday';
+        titleEl = title;
 
         // Big name field up top — "a huge typing bar" — auto-grows as
         // you type (see autosizeName below), same idea as the sidebar
@@ -7441,8 +7593,11 @@ const PIP_MAX = 3;
 
       // Opens fresh every time (this is now always "add", not "edit" —
       // the sidebar's "+ Add Birthday" button is the only caller).
-      function open({ onSave } = {}) {
+      function open({ onSave, title, placeholder, button } = {}) {
         ensureBuilt();
+        titleEl.textContent = title || 'Add Birthday';
+        nameTextarea.placeholder = placeholder || "e.g. Ben's birthday";
+        saveBtn.textContent = button || 'Add Birthday';
         const now = new Date();
         calYear  = now.getFullYear();
         calMonth = now.getMonth();
@@ -14757,6 +14912,10 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
   /* Birthdays row in Settings: open/close + count */
   var bdRow = document.getElementById('bdRow'), bdBox = document.getElementById('birthdaysCollapse'), bdList = document.getElementById('birthdaysList');
   if (bdRow && bdBox) bdRow.addEventListener('click', function () { var o = bdBox.hidden; bdBox.hidden = !o; bdRow.classList.toggle('open', o); });
+  var hdRow = document.getElementById('hdRow'), hdBox = document.getElementById('holidaysCollapse'), hdList = document.getElementById('holidaysList');
+  if (hdRow && hdBox) hdRow.addEventListener('click', function () { var o = hdBox.hidden; hdBox.hidden = !o; hdRow.classList.toggle('open', o); });
+  function hdCount() { var n = hdList ? hdList.querySelectorAll('.birthdays-row').length : 0, c = document.getElementById('hdCount'); if (c) c.textContent = n ? n + ' saved' : ''; }
+  if (hdList && window.MutationObserver) { new MutationObserver(hdCount).observe(hdList, { childList: true }); hdCount(); }
   var cgRow = document.getElementById('cgRow'), cgBox = document.getElementById('colorGuideCollapse');
   if (cgRow && cgBox) cgRow.addEventListener('click', function () { var o = cgBox.hidden; cgBox.hidden = !o; cgRow.classList.toggle('open', o); });
   function bdCount() { var n = bdList ? bdList.querySelectorAll('.birthdays-row').length : 0, c = document.getElementById('bdCount'); if (c) c.textContent = n ? n + ' saved' : ''; }
