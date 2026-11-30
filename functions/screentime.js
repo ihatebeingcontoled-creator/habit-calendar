@@ -130,6 +130,7 @@ function pcClean(b) {
     fm: b.fm ? 1 : 0,                             // manual fan speed on
     fs: num(b.fs, 0, 100, 50),                    // manual fan speed (percent)
     bm: num(b.bm, -1, 1, -1),                     // black mode (all screens black, no mouse): -1 = leave, 0 = off, 1 = on
+    mc: typeof b.mc === 'string' && /^[0-9]{1,2}=[0-9]{1,3}(,[0-9]{1,2}=[0-9]{1,3}){0,7}$/.test(b.mc) ? b.mc : '',   // contrast of single screens: '2=40'
     mb: typeof b.mb === 'string' && /^[0-9]{1,2}=[0-9]{1,3}(,[0-9]{1,2}=[0-9]{1,3}){0,7}$/.test(b.mb) ? b.mb : '',   // screen brightness: '1=30,2=0' (screen number = percent)
     e: num(b.e, 1, 100, 100),                      // EMERGENCY: CPU limit (percent)
     es: b.es === 0 ? 0 : 1,                       // EMERGENCY: sound to 0
@@ -139,7 +140,7 @@ function pcClean(b) {
     k: Array.isArray(b.k) ? [...new Set(b.k.filter((x) => PC_KEYS.includes(x)))] : [],   // keys to press once
   };
 }
-const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';fm:' + c.fm + ';fs:' + c.fs + ';bm:' + c.bm + ';mb:' + c.mb + ';es:' + c.es + ';ek:' + c.ek + ';e:' + c.e + ';eg:' + c.eg + ';ef:' + c.ef + ';k:' + c.k.join(',');
+const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';fm:' + c.fm + ';fs:' + c.fs + ';bm:' + c.bm + ';mb:' + c.mb + ';mc:' + c.mc + ';es:' + c.es + ';ek:' + c.ek + ';e:' + c.e + ';eg:' + c.eg + ';ef:' + c.ef + ';k:' + c.k.join(',');
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
@@ -1023,10 +1024,12 @@ Http(method, path, body := "") {
 PcInit() {
     global pcAdmin, pcOk, hAcpi, pcOrigMode, pcViewer, pcPeriod, pcSeqInit, pcSeq, pcAckSeq, pcAckMs, pcTeleAt
     global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcBusy, pcReq, pcWmiT, pcWmiAt, pcBarHwnd, PcBarTxt
-    global pcMons, pcMonOrig, pcMonJson, pcMonScanAt, pcSafeDone, pcSafeSeq, pcMonGen, pcMonBusy, pcMonFail
+    global pcMons, pcMonOrig, pcMonJson, pcMonScanAt, pcSafeDone, pcSafeSeq, pcMonGen, pcMonBusy, pcMonFail, pcMonCov, pcMonCtOrig
     pcMons := []
     pcMonOrig := {}
     pcMonFail := {}
+    pcMonCov := {}
+    pcMonCtOrig := {}
     pcMonGen := 0
     pcMonBusy := 0
     pcMonJson := "[]"
@@ -1334,6 +1337,19 @@ PcApply(cmd, recv) {
             }
         }
     }
+    if (o.mc != "") {                             ; contrast of single screens: "2=40"
+        for ix, pair in StrSplit(o.mc, ",") {
+            qq := InStr(pair, "=")
+            if (qq > 1) {
+                mi := SubStr(pair, 1, qq - 1) + 0
+                mv := SubStr(pair, qq + 1) + 0
+                if (PcMonSetCt(mi, mv))
+                    todo .= "screen " . mi . " contrast " . mv . "%   "
+                else
+                    todo .= "screen " . mi . ": contrast not available   "
+            }
+        }
+    }
     fh := FischFind()
     bk := o.b + 0
     if (o.b != "" && bk >= 0) {
@@ -1463,6 +1479,39 @@ PcDdc(i, pct := -1) {
     return res
 }
 
+; DDC/CI contrast of monitor number i: pct < 0 reads (0-100 or -1), pct >= 0 sets it
+PcDdcCt(i, pct := -1) {
+    dx := "dxva2" . Chr(92)
+    SysGet, m, Monitor, %i%
+    cx := (mLeft + mRight) // 2
+    cy := (mTop + mBottom) // 2
+    VarSetCapacity(pt, 8, 0)
+    NumPut(cx, pt, 0, "Int")
+    NumPut(cy, pt, 4, "Int")
+    hm := DllCall("MonitorFromPoint", "Int64", NumGet(pt, 0, "Int64"), "UInt", 2, "Ptr")
+    res := -1
+    n := 0
+    if (hm && DllCall(dx . "GetNumberOfPhysicalMonitorsFromHMONITOR", "Ptr", hm, "UInt*", n) && n > 0) {
+        VarSetCapacity(pm, n * (A_PtrSize + 256), 0)
+        if (DllCall(dx . "GetPhysicalMonitorsFromHMONITOR", "Ptr", hm, "UInt", n, "Ptr", &pm)) {
+            hp := NumGet(pm, 0, "Ptr")
+            mn := 0
+            cur := 0
+            mx := 0
+            if (DllCall(dx . "GetMonitorContrast", "Ptr", hp, "UInt*", mn, "UInt*", cur, "UInt*", mx)) {
+                if (pct < 0) {
+                    res := (mx > mn) ? Round((cur - mn) * 100 / (mx - mn)) : cur
+                } else {
+                    DllCall(dx . "SetMonitorContrast", "Ptr", hp, "UInt", mn + Round((mx - mn) * pct / 100))
+                    res := pct
+                }
+            }
+            DllCall(dx . "DestroyPhysicalMonitors", "UInt", n, "Ptr", &pm)
+        }
+    }
+    return res
+}
+
 ; the laptop's own screen through Windows: pct < 0 reads the brightness (0-100 or -1), pct >= 0 sets it
 PcWmiBr(pct := -1) {
     try {
@@ -1543,7 +1592,10 @@ PcMonScan() {
                 b := d
             }
         }
-        list[i] := {i: i, k: k, b: b, w: mRight - mLeft, h: mBottom - mTop}
+        ctv := -1
+        if (k = "x")
+            ctv := PcDdcCt(i)
+        list[i] := {i: i, k: k, b: b, ct: ctv, w: mRight - mLeft, h: mBottom - mTop}
     }
     if (internN > 0 && !anyPnp && !gotLap) {          ; no way to tell the screens apart: the first one that has no DDC/CI is the laptop's
         for idx, mo in list {
@@ -1568,7 +1620,7 @@ PcMonScan() {
 
 ; the list as JSON for the phone: i = number, k = kind, b = brightness now, o = the normal brightness it will go back to (or -1), w x h = size, p = main screen
 PcMonMakeJson() {
-    global pcMons, pcMonOrig, pcMonJson
+    global pcMons, pcMonOrig, pcMonJson, pcMonCov
     q := Chr(34)
     SysGet, prim, MonitorPrimary
     js := ""
@@ -1580,15 +1632,47 @@ PcMonMakeJson() {
                 o := pcMonOrig[key]
             if (js != "")
                 js .= ","
-            js .= "{" . q . "i" . q . ":" . mo.i . "," . q . "k" . q . ":" . q . mo.k . q . "," . q . "b" . q . ":" . mo.b . "," . q . "o" . q . ":" . o . "," . q . "w" . q . ":" . mo.w . "," . q . "h" . q . ":" . mo.h . "," . q . "p" . q . ":" . (mo.i = prim ? 1 : 0) . "}"
+            js .= "{" . q . "i" . q . ":" . mo.i . "," . q . "k" . q . ":" . q . mo.k . q . "," . q . "b" . q . ":" . mo.b . "," . q . "o" . q . ":" . o . "," . q . "w" . q . ":" . mo.w . "," . q . "h" . q . ":" . mo.h . "," . q . "p" . q . ":" . (mo.i = prim ? 1 : 0) . "," . q . "c" . q . ":" . (pcMonCov["m" . mo.i] ? 1 : 0) . "," . q . "ct" . q . ":" . (mo.ct = "" ? -1 : mo.ct) . "}"
         }
     }
     pcMonJson := "[" . js . "]"
 }
 
+; a black cover on ONE screen (night mode of that screen). The mouse still works through it.
+PcMonCover(i, on) {
+    global pcMonCov
+    key := "m" . i
+    if (on) {
+        if (pcMonCov[key])
+            return
+        DllCall("SetProcessDPIAware")
+        SysGet, m, Monitor, %i%
+        mw := mRight - mLeft
+        mh := mBottom - mTop
+        if (mw < 10 || mh < 10)
+            return
+        gn := "MC" . i
+        Gui, %gn%:Destroy
+        Gui, %gn%:+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000
+        Gui, %gn%:Color, 000000
+        Gui, %gn%:Show, x%mLeft% y%mTop% w%mw% h%mh% NoActivate
+        pcMonCov[key] := 1
+    } else if (pcMonCov[key]) {
+        gn := "MC" . i
+        Gui, %gn%:Destroy
+        pcMonCov[key] := 0
+    }
+}
+PcMonUncoverAll() {
+    global pcMonCov
+    Loop, 8
+        PcMonCover(A_Index, 0)
+    PcMonMakeJson()
+}
+
 ; sets the brightness of monitor number i (0-100). The first time a screen goes darker its normal brightness is remembered, SAFE puts it back
 PcMonSet(i, pct, remember := 1) {
-    global pcMons, pcMonOrig, pcMonGen, pcMonBusy
+    global pcMons, pcMonOrig, pcMonGen, pcMonBusy, pcMonCov
     pct := Round(pct)
     if (pct < 0)
         pct := 0
@@ -1624,18 +1708,62 @@ PcMonSet(i, pct, remember := 1) {
                 mo.b := pct
         }
     }
+    PcMonCover(i, (pct = 0 && remember != 2) ? 1 : 0)
+    PcMonMakeJson()
+    return ok ? 1 : 0
+}
+
+; contrast of monitor number i (0-100, external monitors only). The first change is remembered, SAFE puts it back
+PcMonSetCt(i, pct) {
+    global pcMons, pcMonCtOrig, pcMonGen, pcMonBusy
+    pct := Round(pct)
+    if (pct < 0)
+        pct := 0
+    if (pct > 100)
+        pct := 100
+    if (!IsObject(pcMons))
+        return 0
+    cur := -1
+    kind := ""
+    for idx, mo in pcMons {
+        if (mo.i = i) {
+            kind := mo.k
+            cur := mo.ct
+        }
+    }
+    if (kind != "x")
+        return 0
+    key := "m" . i
+    if (!pcMonCtOrig.HasKey(key) && cur >= 0 && pct != cur) {
+        pcMonCtOrig[key] := cur
+        PcMonSave()
+    }
+    pcMonBusy += 1
+    ok := (PcDdcCt(i, pct) >= 0)
+    pcMonBusy -= 1
+    pcMonGen += 1
+    if (ok) {
+        for idx, mo in pcMons {
+            if (mo.i = i)
+                mo.ct := pct
+        }
+    }
     PcMonMakeJson()
     return ok ? 1 : 0
 }
 
 ; the normal brightness of the screens that were made darker is kept in a tiny file, so a crash can not leave a screen dark for good
 PcMonSave() {
-    global pcMonOrig
+    global pcMonOrig, pcMonCtOrig
     ini := A_AppData . Chr(92) . "screentime_screens.ini"
     FileDelete, %ini%
     if (IsObject(pcMonOrig)) {
         for key, v in pcMonOrig
             IniWrite, %v%, %ini%, orig, %key%
+    }
+    if (IsObject(pcMonCtOrig)) {
+        for key, v in pcMonCtOrig
+            IniWrite, %v%, %ini%, contrast, %key%
     }
 }
 
@@ -1649,6 +1777,11 @@ PcMonBoot() {
         IniRead, v, %ini%, orig, m%A_Index%, none
         if (v != "none" && v != "ERROR" && v != "")
             PcMonSet(A_Index, v + 0, 0)
+    }
+    Loop, 8 {
+        IniRead, v, %ini%, contrast, m%A_Index%, none
+        if (v != "none" && v != "ERROR" && v != "")
+            PcDdcCt(A_Index, v + 0)
     }
     FileDelete, %ini%
 }
@@ -1668,7 +1801,17 @@ PcMonDimAll() {
 
 ; SAFE: every screen that was made darker goes back to its normal brightness. One that does not answer is tried again at the next SAFE (3 times at most)
 PcMonRestore() {
-    global pcMonOrig, pcMonFail
+    global pcMonOrig, pcMonFail, pcMonCtOrig
+    PcMonUncoverAll()
+    if (IsObject(pcMonCtOrig)) {
+        ctk := {}
+        for key, v in pcMonCtOrig {
+            if (!PcMonSetCt(SubStr(key, 2) + 0, v))
+                ctk[key] := v
+        }
+        pcMonCtOrig := ctk
+        PcMonSave()
+    }
     if (!IsObject(pcMonOrig))
         return
     keep := {}
@@ -1689,7 +1832,13 @@ PcMonRestore() {
 
 ; 1 while at least one screen is darker than normal
 PcMonDimmed() {
-    global pcMonOrig
+    global pcMonOrig, pcMonCov
+    if (IsObject(pcMonCov)) {
+        for key, v in pcMonCov {
+            if (v)
+                return 1
+        }
+    }
     if (IsObject(pcMonOrig)) {
         for key, v in pcMonOrig
             return 1
