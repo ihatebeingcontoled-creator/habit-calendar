@@ -1256,12 +1256,11 @@ PcApply(cmd, recv) {
         return
     }
     if (act = "safe") {
-        ; 1) at once: black screen off, mouse + sound back (quick)   2) the answer goes out to the phone   3) the slow reset runs TWICE in its own thread
-        PcInstantSafe()
+        ; the phone shows "normal" at once; the reset itself runs TWICE in its own thread, in this order: fans, black screen, CPU + GPU, brightness, everything else
         PcFlagsNormal()
         PcShow(head, "SAFE:  resetting now (it runs twice, to be sure) ...", "14532D")
         pcSafeSeq := pcSeq
-        SetTimer, PcDoSafe, -700, 5
+        SetTimer, PcDoSafe, -50, 5
         return
     }
     if (act = "scan") {                           ; the phone asked to look for the screens again
@@ -1959,23 +1958,8 @@ NvPath() {
     return ""
 }
 
-; EXACT copy of what PC_NORMAL.ahk does (same commands, same order, own ASUS handle)
-PcNormalExact() {
-    global pcPause
-    pcPause := 1                                  ; nothing is sent to the site until the reset is finished
-    Process, Priority, , Realtime                 ; only for these few seconds: this reset code (and powercfg, started as realtime too) can never be starved
-    cmds := "powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
-    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
-    cmds .= "|powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
-    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
-    cmds .= "|powercfg /setactive SCHEME_CURRENT"
-    nv := NvPath()
-    if (nv != "") {
-        cmds .= "|" . nv . " -rgc"
-        cmds .= "|" . nv . " -rmc"
-    }
-    Loop, Parse, cmds, |
-        RunWait, %ComSpec% /c start "" /b /wait /realtime %A_LoopField%, , Hide
+; the fans come FIRST: on this laptop the CPU and GPU limits follow the fan mode, so the fan mode has to be normal before anything else is reset (same ASUS calls as PC_NORMAL.ahk, own handle)
+PcFanNormalAcpi() {
     bs := Chr(92)
     path := bs . bs . "." . bs . "ATKACPI"
     h := DllCall("CreateFile", "Str", path, "UInt", 0xC0000000, "UInt", 3, "Ptr", 0, "UInt", 3, "UInt", 0x80, "Ptr", 0, "Ptr")
@@ -1993,8 +1977,22 @@ PcNormalExact() {
         PcNAcpi(h, 0x00120075, 0, 4)
         DllCall("CloseHandle", "Ptr", h)
     }
-    Process, Priority, , High
-    pcPause := 0
+}
+
+; the CPU limit (powercfg) and the GPU clocks (nvidia-smi), exactly like PC_NORMAL.ahk
+PcCpuGpuNormal() {
+    cmds := "powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
+    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100"
+    cmds .= "|powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
+    cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
+    cmds .= "|powercfg /setactive SCHEME_CURRENT"
+    nv := NvPath()
+    if (nv != "") {
+        cmds .= "|" . nv . " -rgc"
+        cmds .= "|" . nv . " -rmc"
+    }
+    Loop, Parse, cmds, |
+        RunWait, %ComSpec% /c start "" /b /wait /realtime %A_LoopField%, , Hide
 }
 PcNAcpi(h, dev, ByRef val, len) {
     if (len = 4) {
@@ -2018,9 +2016,9 @@ PcNAcpi(h, dev, ByRef val, len) {
 ; SAFE runs TWICE: the second pass checks everything again in case something did not take the first time
 PcSafeTwice() {
     global pcSafeDone, pcSafeSeq
-    PcSafe()
-    Sleep, 700
-    PcSafe()
+    PcSafe(1)
+    Sleep, 300
+    PcSafe(2)
     pcSafeDone := pcSafeSeq
     PcShow("SAFE", "Done twice (checked 2 of 2):  black screen, sound, screens, CPU, GPU and fans are back to normal", "14532D")
 }
@@ -2038,11 +2036,24 @@ PcFlagsNormal() {
     pcLimSince := 0
 }
 
-PcSafe() {
-    PcInstantSafe()
+PcSafe(pass := 1) {
+    global pcPause
     PcFlagsNormal()
-    PcMonRestore()                                ; every screen that was made darker gets its normal brightness back
-    PcNormalExact()
+    pcPause := 1                                  ; nothing is sent to the site until the reset is finished
+    Process, Priority, , Realtime                 ; only for these few seconds, so this reset can never be starved
+    PcFanNormalAcpi()                             ; 1) FANS first (the CPU / GPU limits follow the fan mode)
+    PcBlackOff()                                  ; 2) black screen off + mouse back
+    PcCpuGpuNormal()                              ; 3) CPU limit and GPU clocks
+    Process, Priority, , High
+    pcPause := 0
+    if (pass = 1)
+        PcShow("SAFE", "Fans, black screen, CPU and GPU are back to normal - now the brightness ...", "14532D")
+    if (pass = 1 || PcMonDimmed())
+        PcMonRestore()                            ; 4) brightness (and contrast): every screen that was made darker gets its normal back
+    PcMuteOff()                                   ; 5) everything else: sound, the Fisch bot's black screen
+    fh := FischFind()
+    if (fh && FischBlack(fh))
+        FischPress("F3")
 }
 
 PcShow(l1, l2, col) {
