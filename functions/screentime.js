@@ -1227,7 +1227,7 @@ PcTele() {
 
 ; carries out one command from the phone and shows the bar at the bottom of the screen
 PcApply(cmd, recv) {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcBlack, pcSeq, pcSafeSeq, pcMonScanAt, pcMons, pcEmCt
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcBlack, pcSeq, pcSafeSeq, pcMonScanAt, pcMons, pcEmCt, pcMonBusy
     o := {}
     for i, part in StrSplit(cmd, ";") {
         p := InStr(part, ":")
@@ -1262,10 +1262,19 @@ PcApply(cmd, recv) {
         SetTimer, PcDoSafe, -50, 5
         return
     }
-    if (act = "scan") {                           ; the phone asked to look for the screens again
+    if (act = "scan") {                           ; the phone asked to look for the screens again: look now and say what was found
         pcMonScanAt := 0
-        SetTimer, PcMonTimer, -50
-        PcShow(head, "Looking for screens ...", "1F3A5F")
+        PcMonScan()
+        SysGet, mcAll, MonitorCount
+        SysGet, mcDesk, 80
+        info := ""
+        if (IsObject(pcMons)) {
+            for idx, mo in pcMons {
+                kd := (mo.k = "l") ? "laptop screen" : ((mo.k = "x") ? "external, brightness " . mo.b . "%" : "no brightness control")
+                info .= "   [screen " . mo.i . ": " . kd . ", " . mo.w . "x" . mo.h . "]"
+            }
+        }
+        PcShow(head, "Windows reports " . mcAll . " screen(s) (" . mcDesk . " on the desktop)" . info . (pcMonBusy ? "   (a brightness change was still running)" : ""), "1F3A5F")
         return
     }
     todo := ""
