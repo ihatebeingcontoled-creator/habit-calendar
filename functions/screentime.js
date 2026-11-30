@@ -1227,7 +1227,7 @@ PcTele() {
 
 ; carries out one command from the phone and shows the bar at the bottom of the screen
 PcApply(cmd, recv) {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcBlack, pcSeq, pcSafeSeq, pcMonScanAt, pcMons
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcBlack, pcSeq, pcSafeSeq, pcMonScanAt, pcMons, pcEmCt
     o := {}
     for i, part in StrSplit(cmd, ";") {
         p := InStr(part, ":")
@@ -1240,24 +1240,16 @@ PcApply(cmd, recv) {
         ec := o.e + 0
         if (ec < 1 || ec > 100)
             ec := 100
-        PcEmergency(ec, (o.eg = "1") ? 1 : 0, (o.ef = "0") ? 0 : 1, 0, (o.ek = "0") ? 0 : 1)
         ecc := o.ec + 0
-        if (o.ec != "" && ecc >= 0 && ecc <= 100) {       ; contrast of every external monitor (SAFE puts it back)
-            ctl := []
-            if (IsObject(pcMons)) {
-                for idx, mo in pcMons {
-                    if (mo.k = "x")
-                        ctl.Push(mo.i)
-                }
-            }
-            for idx, mi in ctl
-                PcMonSetCt(mi, ecc)
-        }
+        pcEmCt := (o.ec != "" && ecc >= 0 && ecc <= 100) ? ecc : -1      ; contrast of every external monitor (SAFE puts it back)
+        waiting := PcEmergency(ec, (o.eg = "1") ? 1 : 0, (o.ef = "0") ? 0 : 1, 0, (o.ek = "0") ? 0 : 1)
+        if (!waiting && pcEmCt >= 0)
+            PcEmContrast(pcEmCt)
         if (o.es != "0")
             PcMuteOn()                            ; 5) everything else: sound to 0
         else
             PcMuteOff()                           ; "do not touch the sound": a mute left over from an earlier EMERGENCY is given back, the sound stays as it is
-        if (o.ef != "0")
+        if (!waiting && o.ef != "0")
             PcEmFanStart()                        ; 6) the whole procedure is done: for 10 s the fan settings are sent again every second
         PcShow(head, "EMERGENCY:  " . (o.ek = "0" ? "" : "black screen  /  ") . (o.es = "0" ? "" : "sound 0  /  ") . (o.ef = "0" ? "" : "fan speed 0  /  ") . (ec < 100 ? "CPU " . ec . "%  /  " : "") . (o.eg = "1" ? "GPU lowest" : ""), "8B1A1A")
         return
@@ -1402,7 +1394,7 @@ PcApply(cmd, recv) {
 }
 
 PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcMons, pcEmAt, pcEmEk, pcEmEc, pcEmEg, pcBotStopped
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcMons, pcEmAt, pcEmEk, pcEmEc, pcEmEg, pcEmEf, pcBotStopped
     ; with an extra monitor plugged in, the graphics card (not the CPU) is the main heat source and the ASUS fan control reacts to it - so the GPU lock is then always part of Emergency
     if (IsObject(pcMons)) {
         for idx, mo in pcMons {
@@ -1410,21 +1402,26 @@ PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
                 eg := 1
         }
     }
-    ; the Fisch bot is running: it must NOT lose its fish. Our own black cover would hide the minigame from it, so nothing covers the screen yet (the screens are only dimmed - that does not touch what the bot sees).
-    ; F10 tells the bot to pause right after the catch (when no fish is being caught it still casts, waits for the bite and catches that one first). No F3 is pressed.
-    ; As soon as the bot says "paused" (checked every 0.2 s in the background) our cover, the CPU limit and the GPU lock go on - nothing here waits for the fish.
+    ; the Fisch bot is running: it must NOT lose its fish. Anything that can make the game stutter (the ASUS mode switch, brightness / contrast changes, the cover, the CPU and GPU limits)
+    ; waits until the catch is over. Right now only F10 is pressed (the bot pauses itself right after the catch) - no F3 - and the sound is muted by the caller.
+    ; As soon as the bot says "paused" (checked every 0.2 s in the background) everything goes on, in this order: fans, cover, CPU, GPU, brightness, contrast.
     ; pcBotStopped remembers that EMERGENCY paused the bot, so SAFE starts it again.
     fh := FischFind()
-    botWait := 0
     if (fh) {
         st := FischState(fh)                      ; 2 = the bot is running, 1 = already paused, 0 = cannot tell (older bot file)
         if (st != 1) {
             FischPress("F10")
             if (st = 2)
                 pcBotStopped := 1
-            if (ek)
-                PcCursorHide()
-            botWait := 1
+            pcEmAt := A_TickCount
+            pcEmEk := ek
+            pcEmEc := ec
+            pcEmEg := eg
+            pcEmEf := ef
+            pcEm := 1
+            SetTimer, PcEmFan, Off
+            SetTimer, PcEmWait, 200
+            return 1                              ; the rest follows in the background
         }
     }
     SetTimer, PcEmFan, Off
@@ -1436,27 +1433,34 @@ PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
         pcFanSpd := 0
         pcFans := 0
     }
-    if (botWait) {
-        pcEmAt := A_TickCount
-        pcEmEk := ek
-        pcEmEc := ec
-        pcEmEg := eg
-        SetTimer, PcEmWait, 200
-    } else {
-        if (ek)
-            PcBlackOn()                           ; 2) black over every screen + cursor hidden, instantly
-        if (ec < 100) {                           ; 3) optional: CPU limit
-            PcSetCpuMax(ec)
-            pcCapOn := 1
-            pcCap := ec
-        }
-        if (eg)
-            PcGpuLock(1)
+    if (ek)
+        PcBlackOn()                               ; 2) black over every screen + cursor hidden, instantly
+    if (ec < 100) {                               ; 3) optional: CPU limit
+        PcSetCpuMax(ec)
+        pcCapOn := 1
+        pcCap := ec
     }
+    if (eg)
+        PcGpuLock(1)
     pcEm := 1
     Process, Priority, , High
     if (ek)
         PcMonDimAll()                             ; 4) every screen to its lowest brightness (a dark screen already looks switched off)
+    return 0
+}
+
+; contrast of every external monitor (DDC) while EMERGENCY is on
+PcEmContrast(v) {
+    global pcMons
+    ctl := []
+    if (IsObject(pcMons)) {
+        for idx, mo in pcMons {
+            if (mo.k = "x")
+                ctl.Push(mo.i)
+        }
+    }
+    for idx, mi in ctl
+        PcMonSetCt(mi, v)
 }
 
 ; EMERGENCY fans: once everything else is done, the fan settings are sent AGAIN once a second for 10 seconds (the laptop's fan controller likes to take them back).
@@ -1483,7 +1487,7 @@ PcEmFanTick() {
 
 ; runs in the background after EMERGENCY while the Fisch bot finishes its catch: when the bot has paused (or after 2 minutes) the cover, the CPU limit and the GPU lock go on
 PcEmWaitTick() {
-    global pcEmAt, pcEmEk, pcEmEc, pcEmEg, pcCapOn, pcCap, pcEm, pcFanMan
+    global pcEmAt, pcEmEk, pcEmEc, pcEmEg, pcEmEf, pcEmCt, pcCapOn, pcCap, pcEm, pcFanMan, pcFanSpd, pcFans
     if (!pcEm) {
         SetTimer, PcEmWait, Off
         return
@@ -1495,9 +1499,16 @@ PcEmWaitTick() {
     }
     SetTimer, PcEmWait, Off
     Process, Priority, , Realtime
+    if (pcEmEf) {                                  ; 1) fans
+        PcSetMode(2)
+        PcFanSpeed(0)
+        pcFanMan := 1
+        pcFanSpd := 0
+        pcFans := 0
+    }
     if (pcEmEk)
-        PcBlackOn()
-    if (pcEmEc < 100) {
+        PcBlackOn()                                ; 2) cover + cursor
+    if (pcEmEc < 100) {                            ; 3) CPU limit
         PcSetCpuMax(pcEmEc)
         pcCapOn := 1
         pcCap := pcEmEc
@@ -1505,8 +1516,12 @@ PcEmWaitTick() {
     if (pcEmEg)
         PcGpuLock(1)
     Process, Priority, , High
-    if (pcFanMan)
-        PcEmFanStart()                            ; the cover, CPU limit and GPU lock are on now: another 10 s of fan pings
+    if (pcEmEk)
+        PcMonDimAll()                              ; 4) brightness
+    if (pcEmCt >= 0)
+        PcEmContrast(pcEmCt)                       ; 5) contrast of the external monitors
+    if (pcEmEf)
+        PcEmFanStart()                             ; everything is on now: 10 s of fan pings
 }
 
 ; ---------- black overlay on every screen + hidden mouse cursor (same as BLACK_F2.ahk) ----------
@@ -2162,6 +2177,8 @@ PcShow(l1, l2, col) {
     bw := Min(1000, A_ScreenWidth - 80)
     x := waLeft + (waRight - waLeft - bw) // 2
     y := waBottom - 70
+    if (FischFind())
+        y := waTop + 10                           ; the Fisch minigame sits at the bottom of the screen: while the bot runs this bar must never cover it
     Gui, PB:Show, x%x% y%y% w%bw% h60 NoActivate
     SetTimer, PcBarHide, -6000
 }
