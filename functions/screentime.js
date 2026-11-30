@@ -118,7 +118,7 @@ function ensurePc(db) {
 const PC_VIEWER_MS = 15000;                       // the phone screen counts as "open" for this long after its last signal
 const PC_KEYS = ['F1', 'F2', 'F3'];               // the only keys the PC program may press for the Fisch bot
 function pcClean(b) {
-  if (!b || !['apply', 'emergency', 'safe', 'scan'].includes(b.a)) return null;
+  if (!b || !['apply', 'emergency', 'safe', 'scan', 'keep'].includes(b.a)) return null;
   const num = (v, lo, hi, d) => { const n = Math.round(Number(v)); return n >= lo && n <= hi ? n : d; };
   return {
     a: b.a,
