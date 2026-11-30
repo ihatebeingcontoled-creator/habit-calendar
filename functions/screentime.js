@@ -1397,9 +1397,30 @@ PcApply(cmd, recv) {
 }
 
 PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd
-    ; all of these are switched ON (never toggled): it does not matter whether any of them was already on
-    ; order: 1) fans  2) black screen  3) CPU + GPU  4) brightness (the phone adds contrast, then sound)  - the quick steps run at top priority so a busy CPU can not slow them down
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcMons, pcEmAt, pcEmEk, pcEmEc, pcEmEg
+    ; with an extra monitor plugged in, the graphics card (not the CPU) is the main heat source and the ASUS fan control reacts to it - so the GPU lock is then always part of Emergency
+    if (IsObject(pcMons)) {
+        for idx, mo in pcMons {
+            if (mo.k = "x")
+                eg := 1
+        }
+    }
+    ; the Fisch bot is running: it must NOT lose its fish. Our own black cover would hide the minigame from it, so the bot's own stealth black (F3) is used instead,
+    ; and F10 tells it to close right after the catch (at once when no fish is being caught). The screen LOOKS off straight away; our cover, the CPU limit and the GPU lock follow
+    ; in the background as soon as the bot has closed (checked every 0.2 s, 60 s at the most) - nothing here waits for the fish.
+    fh := FischFind()
+    botWait := 0
+    if (fh) {
+        FischPress("F10")
+        if (ek) {
+            if (!FischBlack(fh)) {
+                Sleep, 120
+                FischPress("F3")
+            }
+            PcCursorHide()
+        }
+        botWait := 1
+    }
     Process, Priority, , Realtime
     if (ef) {                                     ; 1) fan speed 0 (the fans still start by themselves when it gets hot)
         PcSetMode(2)                              ; ASUS "Silent" mode first: the firmware itself then runs cooler and quieter and keeps lower power limits, so the fans have less reason to wake up
@@ -1408,19 +1429,50 @@ PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
         pcFanSpd := 0
         pcFans := 0
     }
-    if (ek)
-        PcBlackOn()                               ; 2) black over every screen + cursor hidden, instantly
-    if (ec < 100) {                               ; 3) optional: CPU limit
-        PcSetCpuMax(ec)
-        pcCapOn := 1
-        pcCap := ec
+    if (botWait) {
+        pcEmAt := A_TickCount
+        pcEmEk := ek
+        pcEmEc := ec
+        pcEmEg := eg
+        SetTimer, PcEmWait, 200
+    } else {
+        if (ek)
+            PcBlackOn()                           ; 2) black over every screen + cursor hidden, instantly
+        if (ec < 100) {                           ; 3) optional: CPU limit
+            PcSetCpuMax(ec)
+            pcCapOn := 1
+            pcCap := ec
+        }
+        if (eg)
+            PcGpuLock(1)
     }
-    if (eg)
-        PcGpuLock(1)
     pcEm := 1
     Process, Priority, , High
     if (ek)
-        PcMonDimAll()                             ; 4) every screen to its lowest brightness (slowest step, so it is last)
+        PcMonDimAll()                             ; 4) every screen to its lowest brightness (a dark screen already looks switched off)
+}
+
+; runs in the background after EMERGENCY while the Fisch bot finishes its catch: when the bot has closed (or after 60 s) the cover, the CPU limit and the GPU lock go on
+PcEmWaitTick() {
+    global pcEmAt, pcEmEk, pcEmEc, pcEmEg, pcCapOn, pcCap, pcEm
+    if (!pcEm) {
+        SetTimer, PcEmWait, Off
+        return
+    }
+    if (FischFind() && A_TickCount - pcEmAt < 60000)
+        return
+    SetTimer, PcEmWait, Off
+    Process, Priority, , Realtime
+    if (pcEmEk)
+        PcBlackOn()
+    if (pcEmEc < 100) {
+        PcSetCpuMax(pcEmEc)
+        pcCapOn := 1
+        pcCap := pcEmEc
+    }
+    if (pcEmEg)
+        PcGpuLock(1)
+    Process, Priority, , High
 }
 
 ; ---------- black overlay on every screen + hidden mouse cursor (same as BLACK_F2.ahk) ----------
@@ -2030,6 +2082,7 @@ PcSafeTwice() {
 ; the phone sees "normal" at once (the real reset follows)
 PcFlagsNormal() {
     global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcLimSince, pcFanMan
+    SetTimer, PcEmWait, Off                       ; an EMERGENCY that was still waiting for the Fisch bot is cancelled
     pcFanMan := 0
     pcGpu := 0
     pcCapOn := 0
@@ -2307,6 +2360,10 @@ return
 
 PcDoSafe:
 PcSafeTwice()
+return
+
+PcEmWait:
+PcEmWaitTick()
 return
 
 PcMonTimer:
