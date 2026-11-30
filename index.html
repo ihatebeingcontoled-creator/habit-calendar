@@ -15622,10 +15622,10 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
       <div class="pcr-pill wait" id="pcrPill"><i></i><span id="pcrPillTxt">Connecting&hellip;</span></div>
     </div>
     <div class="pcr-quick">
-      <button type="button" class="pcr-em" id="pcrEm"><b>EMERGENCY</b><span>everything to the lowest</span></button>
+      <button type="button" class="pcr-em" id="pcrEm"><b>EMERGENCY</b><span>black screen &middot; sound 0 &middot; fan 0</span></button>
       <button type="button" class="pcr-safe" id="pcrSafe"><b>SAFE</b><span>back to normal</span></button>
     </div>
-    <div class="pcr-flag red" id="pcrFlagEm">Emergency is ON: CPU limited to 1%, GPU clocks lowest, fans off. Press SAFE to undo.</div>
+    <div class="pcr-flag red" id="pcrFlagEm">Emergency is ON. Press SAFE to undo.</div>
     <div class="pcr-flag amber" id="pcrFlagAd">The PC script is not running as Administrator, so the CPU limit, fans and EMERGENCY can&rsquo;t change anything. Temperature and usage still work.</div>
   </div>
 
@@ -15663,12 +15663,14 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     </div>
 
     <div class="pcr-card" id="pcrCardEm">
-      <div class="pcr-h"><span>Emergency level</span><span class="pcr-mut">what EMERGENCY does</span></div>
-      <div class="pcr-line" style="margin-top:10px"><span>CPU limit</span><b id="pcrEmNum">30%</b></div>
-      <input type="range" class="pcr-range" id="pcrEmC" min="1" max="100" step="1" value="30">
-      <div class="pcr-line" style="margin-top:8px"><span>Lock GPU clocks (lowest)</span><label class="pcr-sw"><input type="checkbox" id="pcrEmG"><i></i></label></div>
-      <div class="pcr-line"><span>Turn fans off</span><label class="pcr-sw"><input type="checkbox" id="pcrEmF"><i></i></label></div>
-      <div class="pcr-note">Saved on this phone. It takes effect the next time you press EMERGENCY. SAFE always puts everything back to normal.</div>
+      <div class="pcr-h"><span>Emergency</span><span class="pcr-mut">what the red button turns ON</span></div>
+      <div class="pcr-line" style="margin-top:10px" id="pcrRowEk"><span>Black screen (all screens, no mouse)</span><label class="pcr-sw"><input type="checkbox" id="pcrEmK"><i></i></label></div>
+      <div class="pcr-line"><span>Sound to 0</span><label class="pcr-sw"><input type="checkbox" id="pcrEmS"><i></i></label></div>
+      <div class="pcr-line"><span>Fan speed to 0</span><label class="pcr-sw"><input type="checkbox" id="pcrEmF"><i></i></label></div>
+      <div class="pcr-line"><span>Lock GPU clocks (lowest)</span><label class="pcr-sw"><input type="checkbox" id="pcrEmG"><i></i></label></div>
+      <div class="pcr-line" style="margin-top:8px"><span>CPU limit</span><b id="pcrEmNum">no limit</b></div>
+      <input type="range" class="pcr-range" id="pcrEmC" min="1" max="100" step="1" value="100">
+      <div class="pcr-note">Everything you switch on here is turned ON at once, whatever state it was in. The fans still start by themselves when the PC gets hot. SAFE (or Shift+F8 on the PC) puts it all back: black screen off, sound back, fans normal.</div>
     </div>
 
     <div class="pcr-card" id="pcrCardFi">
@@ -15698,9 +15700,9 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
   var isOpen = false, timer = 0, openedAt = 0, fastUntil = 0;
   var tele = null, st = { teleAge: null, seq: 0, ack: 0, ackMs: 0 };
   var draft = { co: 0, c: 100, f: 0, t: 70, b: 0, k1: 0, k2: 0, fm: 0, fs: 50 };
-  var emg = { e: 30, g: 1, f: 1 };         // what EMERGENCY does (kept on this phone)
-  try { var sv = JSON.parse(localStorage.getItem('pcrEmg') || 'null'); if (sv) { emg.e = Math.max(1, Math.min(100, +sv.e || 30)); emg.g = sv.g === 0 ? 0 : 1; emg.f = sv.f === 0 ? 0 : 1; } } catch (e) {}
-  function saveEmg() { try { localStorage.setItem('pcrEmg', JSON.stringify(emg)); } catch (e) {} }
+  var emg = { e: 100, g: 0, f: 1, s: 1, k: 1 };         // what EMERGENCY does (kept on this phone)
+  try { var sv = JSON.parse(localStorage.getItem('pcrEmg2') || 'null'); if (sv) { emg.e = Math.max(1, Math.min(100, +sv.e || 100)); emg.g = sv.g ? 1 : 0; emg.f = sv.f === 0 ? 0 : 1; emg.s = sv.s === 0 ? 0 : 1; emg.k = sv.k === 0 ? 0 : 1; } } catch (e) {}
+  function saveEmg() { try { localStorage.setItem('pcrEmg2', JSON.stringify(emg)); } catch (e) {} }
   var touched = {};                       // field name -> true while you changed it and have not sent it yet
   var holdSeq = 0, holdUntil = 0;         // after a send the screen keeps what you sent until the PC reports it
   var sent = null;                        // the last thing sent: { seq, tap, rtt, at }
@@ -15801,7 +15803,7 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 
     // banners
     $('pcrFlagEm').classList.toggle('show', !!(tele && tele.em));
-    $('pcrFlagEm').textContent = 'Emergency is ON: CPU limited to ' + (tele && tele.c ? tele.c : emg.e) + '%' + (emg.g ? ', GPU clocks lowest' : '') + (emg.f ? ', fans off' : '') + '. Press SAFE to undo.';
+    $('pcrFlagEm').textContent = 'Emergency is ON: ' + [emg.k ? 'black screen' : '', emg.s ? 'sound 0' : '', emg.f ? 'fan speed 0' : '', (tele && tele.co && tele.c < 100) ? 'CPU ' + tele.c + '%' : '', emg.g ? 'GPU lowest' : ''].filter(Boolean).join(' · ') + '. Press SAFE to undo.';
     $('pcrFlagAd').classList.toggle('show', !!(tele && tele.ad === 0));
 
     var n = pending();
@@ -15871,7 +15873,7 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     touched = {}; draft.k1 = 0; draft.k2 = 0;
     send(cmd); render();
   }
-  function doEmergency() { draft.co = 1; draft.c = emg.e; draft.f = emg.f; draft.fm = 0; draft.t = 65; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'emergency', e: emg.e, eg: emg.g, ef: emg.f }); render(); }
+  function doEmergency() { draft.co = emg.e < 100 ? 1 : 0; draft.c = emg.e; draft.f = 0; draft.fm = emg.f ? 1 : 0; draft.fs = 0; draft.t = 65; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'emergency', e: emg.e, eg: emg.g, ef: emg.f, es: emg.s, ek: emg.k }); render(); }
   function doSafe() { draft.co = 0; draft.c = 100; draft.f = 0; draft.fm = 0; draft.fs = 50; draft.t = 70; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'safe' }); render(); }
 
   // act the moment a finger touches (a click only fires after the finger lifts); the click is a fallback for keyboards
@@ -15886,10 +15888,12 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 
   $('pcrCo').addEventListener('change', function () { draft.co = this.checked ? 1 : 0; touched.co = true; render(); });
   $('pcrCap').addEventListener('input', function () { draft.c = +this.value; touched.c = true; if (!draft.co) { draft.co = 1; touched.co = true; } render(); });
-  function drawEmg() { $('pcrEmNum').textContent = emg.e + '%'; setRange($('pcrEmC'), emg.e, 1, 100); $('pcrEmG').checked = !!emg.g; $('pcrEmF').checked = !!emg.f; }
+  function drawEmg() { $('pcrEmNum').textContent = emg.e >= 100 ? 'no limit' : emg.e + '%'; setRange($('pcrEmC'), emg.e, 1, 100); $('pcrEmG').checked = !!emg.g; $('pcrEmF').checked = !!emg.f; $('pcrEmS').checked = !!emg.s; $('pcrEmK').checked = !!emg.k; }
   $('pcrEmC').addEventListener('input', function () { emg.e = +this.value; saveEmg(); drawEmg(); });
   $('pcrEmG').addEventListener('change', function () { emg.g = this.checked ? 1 : 0; saveEmg(); });
   $('pcrEmF').addEventListener('change', function () { emg.f = this.checked ? 1 : 0; saveEmg(); });
+  $('pcrEmS').addEventListener('change', function () { emg.s = this.checked ? 1 : 0; saveEmg(); });
+  $('pcrEmK').addEventListener('change', function () { emg.k = this.checked ? 1 : 0; saveEmg(); });
   drawEmg();
   $('pcrF').addEventListener('change', function () { draft.f = this.checked ? 1 : 0; touched.f = true; if (draft.f && draft.fm) { draft.fm = 0; touched.fm = true; } render(); });
   $('pcrFm').addEventListener('change', function () { draft.fm = this.checked ? 1 : 0; touched.fm = true; touched.fs = true; if (draft.fm && draft.f) { draft.f = 0; touched.f = true; } render(); });
