@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 52 };</script>
+<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 53 };</script>
 <script>/* no browser right-click menu anywhere on the site (our own right-click editor / paste popups still work) */ window.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);</script>
   <meta charset="UTF-8" />
   <meta name="viewport" id="viewportMetaTag" content="width=device-width, initial-scale=1.0" />
@@ -3095,8 +3095,7 @@ body.night-mode .sd { border-top-color: #333; }
 .sd-ev .rz { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; } .sd-ev .rz::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 22px; margin-left: -11px; height: 3px; border-radius: 2px; background: var(--c); opacity: 0; transition: opacity .15s; } .sd-ev:hover .rz::after { opacity: .7; }
 .sd-ev.flash { animation: sdFlash 1.4s ease-out; }
 @keyframes sdIn { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } } @keyframes sdFlash { 0% { box-shadow: 0 0 0 0 var(--c); } 60% { box-shadow: 0 0 0 8px transparent; } }
-.sd-bar { margin: 6px 6px; padding: 6px 10px; border-radius: 10px; background: #e0e1fb; color: #3730a3; font-size: 12px; font-weight: 800; border-left: 4px solid #6366f1; } body.night-mode .sd-bar { background: #1f2040; color: #c7d2fe; }
-.sd-clip { position: relative; overflow: hidden; } .sd.sd-moneymode .sd-clip, .sd.sd-moneymode .sd-bar { display: none; }
+.sd-ev.min .t::after { content: ' \22EF'; opacity: .7; }
 .sd-hol { display: none; flex-direction: column; gap: 4px; margin: 0 0 8px; } .sd-hol.on { display: flex; }
 .sd-hol div { font-size: 12.5px; font-weight: 800; padding: 6px 10px; border-radius: 10px; background: #dcfce7; color: #166534; } .sd-hol div.bd { background: #fef3c7; color: #92400e; }
 body.night-mode .sd-hol div { background: #0f2e1a; color: #86efac; } body.night-mode .sd-hol div.bd { background: #3a2a0f; color: #fcd34d; }
@@ -14741,8 +14740,7 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
   head.append(prev, label, next, dpick);
   var sub = el('div', 'sd-sub'), todayB = el('button', 'sd-pill', 'Today'), addB = el('button', 'sd-pill pri', '+ New event'); todayB.type = addB.type = 'button'; sub.append(todayB, addB);
   var totalB = el('div', 'sd-total'); sub.appendChild(totalB); var mlist = el('div', 'sd-money');
-  var scroll = el('div', 'sd-scroll'), grid = el('div', 'sd-grid'); var clip = el('div', 'sd-clip'); clip.appendChild(grid); var barTop = el('div', 'sd-bar'), barBot = el('div', 'sd-bar'); barTop.style.display = barBot.style.display = 'none'; scroll.append(barTop, clip, barBot, mlist); var hol = el('div', 'sd-hol'); sd.append(head, hol, sub, scroll); panel.appendChild(sd);
-  for (var h = 0; h < 24; h++) { var l = el('div', 'sd-hl'); l.style.top = (h * H) + 'px'; grid.appendChild(l); if (h) { var r = el('div', 'sd-hr', p2(h) + ':00'); r.style.top = (h * H) + 'px'; grid.appendChild(r); } var hf = el('div', 'sd-hl half'); hf.style.top = (h * H + H / 2) + 'px'; grid.appendChild(hf); }
+  var scroll = el('div', 'sd-scroll'), grid = el('div', 'sd-grid'); scroll.append(grid, mlist); var hol = el('div', 'sd-hol'); sd.append(head, hol, sub, scroll); panel.appendChild(sd);
   var layer = el('div'); layer.style.cssText = 'position:absolute;left:44px;right:6px;top:0;bottom:0'; grid.appendChild(layer);
   var nowLine = el('div', 'sd-now'); grid.appendChild(nowLine);
   var ready = false, dragging = false, lastKey = '';
@@ -14776,30 +14774,42 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
     hol.classList.toggle('on', n > 0);
   }
   window.__sdHol = updateHol;
+  /* "Minimize" events (set in the editor): a long event shows only its start and end and takes the space of 2 hours in this panel. The time axis is squeezed around it (segs), only here - the Week view is unchanged. */
+  var segs = [], MINH = 120;
+  function vm(m) { var saved = 0; for (var i = 0; i < segs.length; i++) { var g = segs[i]; if (m <= g.s) break; if (m >= g.e) { saved += g.e - g.s - MINH; continue; } return g.s - saved + (m - g.s) * MINH / (g.e - g.s); } return m - saved; }
+  function inv(v) { var saved = 0; for (var i = 0; i < segs.length; i++) { var g = segs[i], vs = g.s - saved; if (v < vs) break; if (v < vs + MINH) return g.s + (v - vs) * (g.e - g.s) / MINH; saved += g.e - g.s - MINH; } return v + saved; }
+  function isMin(r) { return !!(settings.minEvents && settings.minEvents[r.id]); }
+  function drawLines() {
+    grid.querySelectorAll('.sd-hl, .sd-hr').forEach(function (n) { n.remove(); });
+    function inside(m) { return segs.some(function (g) { return m > g.s && m < g.e; }); }
+    for (var h = 0; h < 24; h++) {
+      var m = h * 60;
+      if (!inside(m)) { var l = el('div', 'sd-hl'); l.style.top = (vm(m) / 60 * H) + 'px'; grid.insertBefore(l, layer); if (h) { var r = el('div', 'sd-hr', p2(h) + ':00'); r.style.top = (vm(m) / 60 * H) + 'px'; grid.insertBefore(r, layer); } }
+      if (!inside(m + 30)) { var hf = el('div', 'sd-hl half'); hf.style.top = (vm(m + 30) / 60 * H) + 'px'; grid.insertBefore(hf, layer); }
+    }
+  }
   function render(flashId) {
     updateHol();
     if (!ready || dragging) return;
     var mm = document.body.classList.contains('money-mode'); sd.classList.toggle('sd-moneymode', mm);
     if (mm) { prettyLabel(); renderMoney(); return; }
-    prettyLabel(); var k = key(), all = EventStore.getForDate(k), list = all; layer.textContent = '';
-    /* Sleep boxes that touch the start or end of the day are merged into two slim bars: the hour grid then runs from the end of the morning sleep (e.g. 05:00) to the start of the evening sleep (e.g. 21:00) */
-    var cutA = 0, cutB = 1440, sleepA = null, sleepB = null, isSleep = function (r) { return /^\s*sleep\b/i.test(r.type || ''); };
-    all.forEach(function (r) { if (!isSleep(r)) return; var st = r.startMinutes, en = st + r.durationMinutes; if (st <= 0 && en <= 1440 && en > cutA) { cutA = en; sleepA = r; } if (en >= 1440 && st >= 0 && st < cutB && st > 0) { cutB = st; sleepB = r; } });
-    if (cutA >= cutB) { cutA = 0; cutB = 1440; sleepA = sleepB = null; }
-    if (sleepA || sleepB) list = all.filter(function (r) { return r !== sleepA && r !== sleepB && !(isSleep(r) && ((r.startMinutes <= 0 && r.startMinutes + r.durationMinutes <= cutA) || (r.startMinutes >= cutB && r.startMinutes + r.durationMinutes >= 1440))); });
-    barTop.style.display = sleepA ? '' : 'none'; barBot.style.display = sleepB ? '' : 'none';
-    if (sleepA) barTop.textContent = '😴 Sleep  ' + hm(0) + ' – ' + hm(cutA);
-    if (sleepB) barBot.textContent = '😴 Sleep  ' + hm(cutB) + ' – ' + (sleepB.startMinutes + sleepB.durationMinutes >= 1440 ? '24:00' : hm(sleepB.startMinutes + sleepB.durationMinutes));
-    clip.style.height = (10 + (cutB - cutA) / 60 * H + 10) + 'px'; grid.style.marginTop = (10 - cutA / 60 * H) + 'px';
-    if (!list.length) { var emp = el('div', 'sd-empty', 'Nothing planned. Press and hold to add.'); emp.style.top = (cutA / 60 * H + 18) + 'px'; layer.appendChild(emp); }
+    prettyLabel(); var k = key(), list = EventStore.getForDate(k); layer.textContent = '';
+    segs = list.filter(function (r) { return isMin(r) && Math.min(r.startMinutes + r.durationMinutes, 1440) - r.startMinutes > MINH; })
+      .map(function (r) { return { s: r.startMinutes, e: Math.min(r.startMinutes + r.durationMinutes, 1440), id: r.id }; })
+      .sort(function (a, b) { return a.s - b.s; })
+      .filter(function (g, i, arr) { return i === 0 || g.s >= arr.slice(0, i).reduce(function (mx, x) { return Math.max(mx, x.e); }, 0); });
+    var segIds = {}; segs.forEach(function (g) { segIds[g.id] = 1; });
+    grid.style.height = (vm(1440) / 60 * H) + 'px'; drawLines();
+    if (!list.length) layer.appendChild(el('div', 'sd-empty', 'Nothing planned. Press and hold to add.'));
     layout(list).forEach(function (e) {
-      var r = e.rec, b = el('div', 'sd-ev' + (r.locked ? ' lockd' : '') + (flashId && r.id === flashId ? ' flash' : '')); b.dataset.id = r.id; b.style.setProperty('--c', colorOf(r));
-      b.style.top = (r.startMinutes / 60 * H) + 'px'; b.style.height = Math.max(r.durationMinutes / 60 * H - 2, 20) + 'px'; b.style.left = (e.col / e.n * 100) + '%'; b.style.width = 'calc(' + (100 / e.n) + '% - 3px)';
+      var r = e.rec, mn = !!segIds[r.id], b = el('div', 'sd-ev' + (r.locked ? ' lockd' : '') + (mn ? ' min' : '') + (flashId && r.id === flashId ? ' flash' : '')); b.dataset.id = r.id; b.style.setProperty('--c', colorOf(r));
+      var vs = vm(r.startMinutes), ve = vm(Math.min(r.startMinutes + r.durationMinutes, 1440));
+      b.style.top = (vs / 60 * H) + 'px'; b.style.height = Math.max((ve - vs) / 60 * H - 2, 20) + 'px'; b.style.left = (e.col / e.n * 100) + '%'; b.style.width = 'calc(' + (100 / e.n) + '% - 3px)';
       b.append(el('span', 't', (r.notify ? '🔔 ' : '') + (r.locked ? '🔒 ' : '') + (r.type || '(no title)')), el('span', 'm', hm(r.startMinutes) + ' – ' + hm(r.startMinutes + r.durationMinutes)));
-      if (!r.locked) b.appendChild(el('div', 'rz')); layer.appendChild(b); wire(b, r);
+      if (!r.locked && !mn) b.appendChild(el('div', 'rz')); layer.appendChild(b); wire(b, r, mn);
     });
-    var n = new Date(), isToday = k === EventStore.dateKeyFor(n.getFullYear(), n.getMonth(), n.getDate()); nowLine.style.display = isToday ? '' : 'none'; if (isToday) nowLine.style.top = ((n.getHours() * 60 + n.getMinutes()) / 60 * H) + 'px';
-    if (lastKey !== k) { lastKey = k; var first = list.length ? Math.min.apply(null, list.map(function (x) { return x.startMinutes; })) : null, target = isToday ? (n.getHours() * 60 + n.getMinutes()) - 90 : (first != null ? first - 60 : 7 * 60); target = Math.max(target, cutA); scroll.scrollTop = Math.max(0, clip.offsetTop + 10 + (target - cutA) / 60 * H - 10); }
+    var n = new Date(), isToday = k === EventStore.dateKeyFor(n.getFullYear(), n.getMonth(), n.getDate()); nowLine.style.display = isToday ? '' : 'none'; if (isToday) nowLine.style.top = (vm(n.getHours() * 60 + n.getMinutes()) / 60 * H) + 'px';
+    if (lastKey !== k) { lastKey = k; var first = list.length ? Math.min.apply(null, list.map(function (x) { return x.startMinutes; })) : null, target = isToday ? (n.getHours() * 60 + n.getMinutes()) - 90 : (first != null ? first - 60 : 7 * 60); scroll.scrollTop = Math.max(0, vm(Math.max(0, target)) / 60 * H); }
   }
 
   /* ---------- Money view of the panel: only that day's purchases, empty stretches skipped ---------- */
@@ -14840,7 +14850,7 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
 
   /* PC: right-click an event in the Month side panel opens the same small editor next to the mouse */
   document.addEventListener('evp-changed', function () { try { render(); } catch (e) {} });
-  function wire(b, r) {
+  function wire(b, r, mn) {
     b.addEventListener('contextmenu', function (ev) {
       if (!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) || typeof EventEditor === 'undefined' || !EventEditor.openPopup) return;
       ev.preventDefault(); ev.stopPropagation(); EventEditor.openPopup(r, ev.clientX, ev.clientY);
@@ -14848,7 +14858,7 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
     var sy = 0, st = 0, du = 0, mode = '', moved = false, id = 0;
     b.addEventListener('pointerdown', function (ev) {
       if (ev.button !== 0) return; ev.stopPropagation(); sy = ev.clientY; st = r.startMinutes; du = r.durationMinutes; moved = false;
-      mode = (!r.locked && ev.target.classList.contains('rz')) ? 'rz' : (r.locked ? 'none' : 'mv'); id = ev.pointerId; try { b.setPointerCapture(id); } catch (e) {}
+      mode = (!r.locked && !mn && ev.target.classList.contains('rz')) ? 'rz' : ((r.locked || mn) ? 'none' : 'mv'); id = ev.pointerId; try { b.setPointerCapture(id); } catch (e) {}
     });
     b.addEventListener('pointermove', function (ev) {
       if (!mode) return; var dy = ev.clientY - sy; if (!moved && Math.abs(dy) < 4) return; if (mode === 'none') return; moved = true; dragging = true; b.classList.add('drag');
@@ -14866,14 +14876,14 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
   /* press-and-hold on empty space makes a new event: same as the Day view (0.42 s, fill cue, snaps to the hour, 1 hour long) */
   var hold = el('div', 'sd-hold'); grid.appendChild(hold);
   var hT = null, hId = null, hx = 0, hy = 0;
-  function hourAt(cy) { var y = cy - grid.getBoundingClientRect().top; return Math.max(0, Math.min(1380, Math.round(y / H) * 60)); }
+  function hourAt(cy) { var y = cy - grid.getBoundingClientRect().top; return Math.max(0, Math.min(1380, Math.round(inv(y / H * 60) / 60) * 60)); }
   function hEnd(cancelVisual) { if (hT) { clearTimeout(hT); hT = null; } hId = null; document.removeEventListener('pointermove', hMove); document.removeEventListener('pointerup', hUp); document.removeEventListener('pointercancel', hUp); if (cancelVisual) { hold.style.transition = 'opacity 140ms ease'; hold.style.opacity = '0'; hold.classList.remove('ok'); } }
   function hMove(e) { if (e.pointerId !== hId) return; if (Math.hypot(e.clientX - hx, e.clientY - hy) > 10) hEnd(true); }
   function hUp(e) { if (e.pointerId !== hId) return; hEnd(!!hT); }
   grid.addEventListener('pointerdown', function (e) {
     if (hId !== null || document.body.classList.contains('money-mode') || (e.button !== undefined && e.button !== 0) || e.target.closest('.sd-ev')) return;
     hId = e.pointerId; hx = e.clientX; hy = e.clientY; var m = hourAt(e.clientY);
-    hold.classList.remove('ok'); hold.style.top = (m / 60 * H) + 'px'; hold.style.height = H + 'px'; hold.style.transition = 'none'; hold.style.opacity = '0'; void hold.offsetHeight; hold.style.transition = 'opacity 420ms linear'; hold.style.opacity = '1';
+    hold.classList.remove('ok'); hold.style.top = (vm(m) / 60 * H) + 'px'; hold.style.height = H + 'px'; hold.style.transition = 'none'; hold.style.opacity = '0'; void hold.offsetHeight; hold.style.transition = 'opacity 420ms linear'; hold.style.opacity = '1';
     document.addEventListener('pointermove', hMove); document.addEventListener('pointerup', hUp); document.addEventListener('pointercancel', hUp);
     hT = setTimeout(function () {
       hT = null; hold.style.transition = 'opacity 120ms ease'; hold.style.opacity = '1'; hold.classList.add('ok');
@@ -14894,8 +14904,9 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
     var fN = el('label', 'sd-f', 'Notes'), iN = el('textarea'); iN.value = r.description || ''; fN.appendChild(iN);
     var kN = el('label', 'sd-chk'), cN = el('input'); cN.type = 'checkbox'; cN.checked = !!r.notify; kN.append(cN, document.createTextNode('🔔 Notify me at the start time'));
     var kL = el('label', 'sd-chk'), cL = el('input'); cL.type = 'checkbox'; cL.checked = !!r.locked; kL.append(cL, document.createTextNode('🔒 Lock (no accidental dragging)'));
+    var kM = el('label', 'sd-chk'), cM = el('input'); cM.type = 'checkbox'; cM.checked = !!(settings.minEvents && settings.minEvents[r.id]); var wasMin = cM.checked; kM.append(cM, document.createTextNode('🗜 Minimize in the day panel (only start and end, looks like 2 h)'));
     var err = el('div', 'sd-err'), bt = el('div', 'sd-btns'), bDel = el('button', 'del', 'Delete'), bNo = el('button', 'no', 'Cancel'), bOk = el('button', 'ok', 'Save'); bDel.type = bNo.type = bOk.type = 'button'; bt.append(bDel, bNo, bOk);
-    c.append(h3, fT, fD, row, sw, fN, kN, kL, err, bt); ov.appendChild(c); document.body.appendChild(ov); setTimeout(function () { iT.focus(); iT.select(); }, 30);
+    c.append(h3, fT, fD, row, sw, fN, kN, kL, kM, err, bt); ov.appendChild(c); document.body.appendChild(ov); setTimeout(function () { iT.focus(); iT.select(); }, 30);
     function close() { ov.remove(); document.removeEventListener('keydown', onKey, true); }
     function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } else if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); save(); } }
     document.addEventListener('keydown', onKey, true);
@@ -14908,6 +14919,13 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
       var rec = r;
       if (d !== r.dateKey) { EventStore.remove(r); rec = EventStore.create(d, s, e - s); ['id'].forEach(function () {}); rec.manualLeftUnits = null; rec.manualWidthUnits = null; }
       rec.type = iT.value.trim().slice(0, 120); rec.startMinutes = s; rec.durationMinutes = Math.max(5, e - s); rec.color = color; rec.description = iN.value.slice(0, 400); rec.notify = cN.checked; rec.locked = cL.checked;
+      try {
+        if (cM.checked !== wasMin || rec.id !== r.id) {
+          settings.minEvents = settings.minEvents || {}; if (rec.id !== r.id) delete settings.minEvents[r.id];
+          if (cM.checked) settings.minEvents[rec.id] = 1; else delete settings.minEvents[rec.id];
+          saveSettingsToServer().catch(function () {});
+        }
+      } catch (e2) {}
       commit(rec); close(); if (d !== key()) { var p = d.split('-'); SelectedDayState.set(+p[0], +p[1] - 1, +p[2]); } else render(rec.id);
     }
     bOk.onclick = save;
