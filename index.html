@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 53 };</script>
+<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 54 };</script>
 <script>/* no browser right-click menu anywhere on the site (our own right-click editor / paste popups still work) */ window.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);</script>
   <meta charset="UTF-8" />
   <meta name="viewport" id="viewportMetaTag" content="width=device-width, initial-scale=1.0" />
@@ -3095,6 +3095,7 @@ body.night-mode .sd { border-top-color: #333; }
 .sd-ev .rz { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; } .sd-ev .rz::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 22px; margin-left: -11px; height: 3px; border-radius: 2px; background: var(--c); opacity: 0; transition: opacity .15s; } .sd-ev:hover .rz::after { opacity: .7; }
 .sd-ev.flash { animation: sdFlash 1.4s ease-out; }
 @keyframes sdIn { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } } @keyframes sdFlash { 0% { box-shadow: 0 0 0 0 var(--c); } 60% { box-shadow: 0 0 0 8px transparent; } }
+.sd-hr.sd-s { transform: none; } .sd-hr.sd-e { transform: translateY(-100%); } .sd-sq { position: absolute; left: 10px; width: 24px; overflow: visible; pointer-events: none; } .sd-sq path { fill: none; stroke-width: 1.6; stroke-linecap: round; }
 .sd-ev.min .t::after { content: ' \22EF'; opacity: .7; }
 .sd-hol { display: none; flex-direction: column; gap: 4px; margin: 0 0 8px; } .sd-hol.on { display: flex; }
 .sd-hol div { font-size: 12.5px; font-weight: 800; padding: 6px 10px; border-radius: 10px; background: #dcfce7; color: #166534; } .sd-hol div.bd { background: #fef3c7; color: #92400e; }
@@ -14780,13 +14781,24 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
   function inv(v) { var saved = 0; for (var i = 0; i < segs.length; i++) { var g = segs[i], vs = g.s - saved; if (v < vs) break; if (v < vs + MINH) return g.s + (v - vs) * (g.e - g.s) / MINH; saved += g.e - g.s - MINH; } return v + saved; }
   function isMin(r) { return !!(settings.minEvents && settings.minEvents[r.id]); }
   function drawLines() {
-    grid.querySelectorAll('.sd-hl, .sd-hr').forEach(function (n) { n.remove(); });
+    grid.querySelectorAll('.sd-hl, .sd-hr, .sd-sq').forEach(function (n) { n.remove(); });
     function inside(m) { return segs.some(function (g) { return m > g.s && m < g.e; }); }
     for (var h = 0; h < 24; h++) {
       var m = h * 60;
       if (!inside(m)) { var l = el('div', 'sd-hl'); l.style.top = (vm(m) / 60 * H) + 'px'; grid.insertBefore(l, layer); if (h) { var r = el('div', 'sd-hr', p2(h) + ':00'); r.style.top = (vm(m) / 60 * H) + 'px'; grid.insertBefore(r, layer); } }
       if (!inside(m + 30)) { var hf = el('div', 'sd-hl half'); hf.style.top = (vm(m + 30) / 60 * H) + 'px'; grid.insertBefore(hf, layer); }
     }
+    /* a minimized stretch: its start hour, a squiggly line down the left edge, then its end hour */
+    segs.forEach(function (g) {
+      var y0 = vm(g.s) / 60 * H, y1 = vm(g.e) / 60 * H;
+      if (g.s === 0 || g.s % 60) { var a = el('div', 'sd-hr sd-s', hm(g.s)); a.style.top = (y0 + 2) + 'px'; grid.insertBefore(a, layer); }
+      if (g.e >= 1440 || g.e % 60) { var z = el('div', 'sd-hr sd-e', g.e >= 1440 ? '24:00' : hm(g.e)); z.style.top = (y1 - 2) + 'px'; grid.insertBefore(z, layer); }
+      var top = y0 + 24, hgt = y1 - y0 - 48; if (hgt < 14) return;
+      var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path'), d = 'M12 0', i = 0;
+      for (var yy = 0; yy + 8 <= hgt; yy += 8, i++) d += ' q ' + (i % 2 ? -5 : 5) + ' 4 0 8';
+      svg.setAttribute('class', 'sd-sq'); svg.setAttribute('width', '24'); svg.setAttribute('height', String(hgt)); svg.style.top = top + 'px';
+      path.setAttribute('d', d); path.setAttribute('stroke', g.color || '#6366f1'); svg.appendChild(path); grid.insertBefore(svg, layer);
+    });
   }
   function render(flashId) {
     updateHol();
@@ -14795,7 +14807,7 @@ window.__TEST_TAB_SRC = "/* test.js - the WHOLE Test tab in one file: its styles
     if (mm) { prettyLabel(); renderMoney(); return; }
     prettyLabel(); var k = key(), list = EventStore.getForDate(k); layer.textContent = '';
     segs = list.filter(function (r) { return isMin(r) && Math.min(r.startMinutes + r.durationMinutes, 1440) - r.startMinutes > MINH; })
-      .map(function (r) { return { s: r.startMinutes, e: Math.min(r.startMinutes + r.durationMinutes, 1440), id: r.id }; })
+      .map(function (r) { return { s: r.startMinutes, e: Math.min(r.startMinutes + r.durationMinutes, 1440), id: r.id, color: colorOf(r) }; })
       .sort(function (a, b) { return a.s - b.s; })
       .filter(function (g, i, arr) { return i === 0 || g.s >= arr.slice(0, i).reduce(function (mx, x) { return Math.max(mx, x.e); }, 0); });
     var segIds = {}; segs.forEach(function (g) { segIds[g.id] = 1; });
