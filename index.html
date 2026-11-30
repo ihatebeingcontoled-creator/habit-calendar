@@ -15627,7 +15627,7 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 .pcr-ov.alert .pcr-safe { animation: pcrGlow 1.5s ease-in-out infinite; }
 .pcr-sub { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--pcr-mut); }
 .pcr-scroll > .pcr-card { flex-shrink: 0; }
-.pcr-bmcard { position: relative; overflow: hidden; transition: background .6s, color .6s, box-shadow .6s, opacity .2s; }
+.pcr-bmcard { position: relative; overflow: hidden; transition: background .6s, box-shadow .6s; }
 .pcr-bmcard.on { background: #050506; color: #f5f5f5; box-shadow: 0 0 0 1px #3a3a3c, 0 12px 34px rgba(0,0,0,.5); }
 .pcr-bmcard.on .pcr-mut, .pcr-bmcard.on .pcr-note, .pcr-bmcard.on .pcr-sub { color: #a1a1a8; }
 .pcr-bmcard.on::after { content: ''; position: absolute; left: 0; right: 0; top: -45%; height: 45%; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(255,255,255,.06), transparent); animation: pcrScan 4.5s linear infinite; }
@@ -15676,20 +15676,103 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
 .pcr-step.bad { color: #dc2626; background: rgba(239,68,68,.12); }
 @keyframes pcrSpin { to { transform: rotate(360deg); } }
 .pcr-bmcard .pcr-sw i::after { transition: transform .28s cubic-bezier(.3,1.5,.5,1); }
+/* ===== compact layout: every size below can be changed live (see the design preview) ===== */
+.pcr-ov { --c-pad: 11px; --c-gap: 8px; --c-quick: 7px; --c-go: 38px; --c-fs: 14px; --c-sw: .82; --c-range: 32px; --c-radius: 16px; font-size: var(--c-fs); }
+.pcr-top { padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 6px; }
+.pcr-back { width: 32px; height: 32px; border-radius: 10px; font-size: 22px; padding: 0 0 2px; }
+.pcr-title { font-size: 18px; }
+.pcr-pill { font-size: 11.5px; padding: 5px 9px; }
+.pcr-quick { margin-top: 6px; gap: 6px; grid-template-columns: 1fr 1fr 1fr; }
+.pcr-quick .pcr-go { width: auto; height: auto; min-width: 0; background: var(--pcr-acc); box-shadow: 0 6px 18px rgba(10,132,255,.3); }
+.pcr-quick .pcr-go:disabled { opacity: .55; }
+.pcr-quick b { white-space: nowrap; } .pcr-quick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pcr-quick button { padding: var(--c-quick) 8px; border-radius: 13px; gap: 0; }
+.pcr-quick b { font-size: 14px; letter-spacing: .4px; } .pcr-quick span { font-size: 9.5px; }
+.pcr-quick { gap: 6px; } .pcr-quick button { padding: 5px 6px; min-height: 27px; border-radius: 10px; flex-direction: row; justify-content: center; box-shadow: 0 3px 9px rgba(0,0,0,.18); } .pcr-quick b { font-size: 12px; letter-spacing: .3px; } .pcr-quick span { display: none; } .pcr-quick .pcr-go { box-shadow: 0 3px 9px rgba(10,132,255,.3); }
+.pcr-flag { margin-top: 6px; padding: 6px 10px; border-radius: 10px; font-size: 11.5px; line-height: 1.3; }
+.pcr-lim { margin-top: 6px; } .pcr-lim-top { font-size: 11px; } .pcr-lim-bar { height: 4px; margin-top: 3px; }
+.pcr-steps { gap: 5px; margin-top: 6px; }
+.pcr-step { padding: 4px 6px; gap: 5px; font-size: 10.5px; border-radius: 9px; } .pcr-step i { width: 13px; height: 13px; border-width: 2px; }
+.pcr-step.done i::after { left: 2.5px; top: 0; width: 3px; height: 6px; }
+.pcr-scroll { padding: 8px 10px 4px; gap: var(--c-gap); }
+.pcr-card { padding: var(--c-pad); border-radius: var(--c-radius); }
+.pcr-h { font-size: 13px; }
+.pcr-temp { margin: 0 0 8px; } .pcr-temp b { font-size: 40px; letter-spacing: -1px; } .pcr-temp small { font-size: 16px; } .pcr-temp em { font-size: 12px; }
+.pcr-gauge { height: 14px; } .pcr-gauge i.dot { width: 24px; height: 24px; margin: -12px 0 0 -12px; }
+.pcr-scale { margin-top: 6px; font-size: 10px; } .pcr-spark { height: 26px; margin-top: 4px; }
+.pcr-line { margin-top: 9px; font-size: var(--c-fs); gap: 8px; }
+.pcr-sub { font-size: 11px; margin-top: 1px; }
+.pcr-range { height: var(--c-range); margin: 0; }
+.pcr-sw { margin: -3px -5px -3px 0; transform: scale(var(--c-sw)); transform-origin: right center; }
+.pcr-note { margin-top: 6px; font-size: 11px; line-height: 1.3; }
+.pcr-keys { margin-top: 0; gap: 8px; grid-template-columns: 1fr 1fr 1fr; } .pcr-key { padding: 6px; border-radius: 11px; } .pcr-key b { font-size: 14px; } .pcr-key span { font-size: 10.5px; }
+.pcr-presets { margin-top: 8px; gap: 6px; } .pcr-mini { padding: 6px; border-radius: 11px; } .pcr-mini b { font-size: 13px; } .pcr-mini small { font-size: 10px; }
+.pcr-monlist { gap: 7px; margin-top: 6px; } .pcr-mon { padding: 8px 9px 2px; border-radius: 13px; }
+.pcr-mi { width: 34px; height: 28px; } .pcr-mon-name b { font-size: 13px; } .pcr-mon-name span { font-size: 11px; } .pcr-mon-val { font-size: 17px; min-width: 46px; }
+.pcr-mon .pcr-line { margin-top: 4px; } .pcr-mon-note { margin: 0 0 5px; }
+.pcr-pad { height: 2px; }
+.pcr-send[hidden] { display: none !important; }
+.pcr-send { display: flex; align-items: center; gap: 8px; padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
+.pcr-log { flex: 1; min-width: 0; margin: 0; min-height: 0; font-size: 10.5px; text-align: left; line-height: 1.25; }
+.pcr-go { width: auto; flex: none; height: var(--c-go); padding: 0 18px; border-radius: 12px; font-size: 14px; }
+.pcr-live { flex: none; display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 800; color: var(--pcr-mut); }
+.pcr-live .pcr-sw { margin: -3px -4px -3px 0; }
+.pcr-ov.live .pcr-live { color: #16a34a; }
+.pcr-rs { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px; margin-top: 4px; }
+.pcr-rs > .pcr-line { display: contents; }
+.pcr-rs > .pcr-line > span { grid-column: 1; grid-row: 1; margin: 0; }
+.pcr-rs > .pcr-range { grid-column: 2; grid-row: 1; width: 100%; min-width: 0; }
+.pcr-rs > .pcr-line > b { grid-column: 3; grid-row: 1; min-width: 44px; text-align: right; }
+.pcr-rs > .pcr-line.chg > span { box-shadow: inset 3px 0 0 #f59e0b; padding-left: 8px; }
+#pcrCardFan .pcr-line, #pcrCardEm .pcr-line, #pcrCardCpu .pcr-line, #pcrCardRam .pcr-line { margin-top: 5px !important; min-height: 28px; }
+#pcrCardFan .pcr-rs, #pcrCardEm .pcr-rs, #pcrCardCpu .pcr-rs { margin-top: 2px !important; }
+/* popups (tap a box in "Right now") */
+.pcr-pops { display: none; }
+.pcr-sheet { position: absolute; inset: 0; z-index: 30; display: flex; align-items: flex-end; }
+.pcr-sheet[hidden] { display: none; }
+.pcr-sheet-bg { position: absolute; inset: 0; background: rgba(0,0,0,.45); animation: pcrFadeIn .2s; }
+.pcr-sheet-box { position: relative; width: 100%; max-height: 82%; display: flex; flex-direction: column; background: var(--pcr-bg); border-radius: 20px 20px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.35); animation: pcrSheetUp .26s cubic-bezier(.2,.9,.3,1); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.pcr-sheet-top { flex: none; display: flex; justify-content: center; align-items: center; position: relative; height: 26px; }
+.pcr-sheet-top i { width: 38px; height: 4px; border-radius: 3px; background: var(--pcr-line); }
+.pcr-sheet-top button { position: absolute; right: 10px; top: 1px; width: 28px; height: 24px; border: 0; background: transparent; color: var(--pcr-mut); font-size: 24px; line-height: 1; cursor: pointer; }
+.pcr-sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.pcr-sheet-body > .pcr-card { flex: none; }
+@keyframes pcrFadeIn { from { opacity: 0; } }
+@keyframes pcrSheetUp { from { transform: translateY(40px); opacity: 0; } }
+.pcr-st.tap { cursor: pointer; position: relative; padding-right: 18px; }
+.pcr-st.tap::after { content: '\203A'; position: absolute; right: 6px; top: 50%; transform: translateY(-52%); color: var(--pcr-mut); font-weight: 800; font-size: 14px; }
+.pcr-st.tap:active { filter: brightness(.94); }
+.pcr-bar-end { margin-top: 4px; padding: 4px 2px calc(6px + env(safe-area-inset-bottom, 0px)); }
+.pcr-bar-end .pcr-title { flex: 1; }
+/* no descriptions: only the main parts */
+.pcr-note, .pcr-sub, .pcr-mon-note, .pcr-mini small, .pcr-key span, .pcr-scale, #pcrCardFi .pcr-h, #pcrCardEm .pcr-h .pcr-mut { display: none !important; }
+.pcr-keys .pcr-key b { font-size: 15px; }
+/* the page behind never scrolls while the PC screen is open */
+.pcr-ov { overscroll-behavior: contain; }
+.pcr-scroll { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+html.pcr-lock, html.pcr-lock body { overflow: hidden !important; overscroll-behavior: none; }
+body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
+.pcr-stgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 8px; }
+.pcr-st { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 5px 8px; border-radius: 9px; background: var(--pcr-bg); font-size: 11.5px; font-weight: 700; transition: background .3s, color .3s; min-width: 0; }
+.pcr-st span { color: var(--pcr-mut); font-weight: 600; white-space: nowrap; } .pcr-st b { font-variant-numeric: tabular-nums; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcr-st.warn { background: rgba(245,158,11,.2); } .pcr-st.warn b { color: #b45309; } body.night-mode .pcr-st.warn b { color: #fbbf24; }
+.pcr-st.bad { background: rgba(239,68,68,.18); } .pcr-st.bad b { color: #dc2626; }
+.pcr-st.ok b { color: #16a34a; }
+/* nothing on the PC screen is ever faded out: not when the PC is silent, not when a control is switched off */
+.pcr-card, .pcr-card.stale, .pcr-bmcard { opacity: 1 !important; }
+.pcr-range:disabled, .pcr-sw input:disabled + i, .pcr-key:disabled, .pcr-card *:disabled { opacity: 1 !important; }
+.pcr-range:disabled::-webkit-slider-runnable-track { filter: grayscale(1); }
+.pcr-range:disabled::-webkit-slider-thumb { border-color: #9a9aa1 !important; }
 @media (prefers-reduced-motion: reduce) { .pcr-ov *, .pcr-ov *::after { animation: none !important; transition: none !important; } }
 </style>
 
 <button type="button" class="pcr-fab" id="pcrFab" aria-label="Open PC" hidden><span>&#128421;</span><b>PC</b></button>
 <div class="pcr-ov" id="pcrOverlay" hidden>
   <div class="pcr-top">
-    <div class="pcr-bar">
-      <button type="button" class="pcr-back" id="pcrBack" aria-label="Back">&#8249;</button>
-      <div class="pcr-title">PC</div>
-      <div class="pcr-pill wait" id="pcrPill"><i></i><span id="pcrPillTxt">Connecting&hellip;</span></div>
-    </div>
     <div class="pcr-quick">
-      <button type="button" class="pcr-em" id="pcrEm"><b>EMERGENCY</b><span>black screen &middot; sound 0 &middot; fan 0</span></button>
+      <button type="button" class="pcr-em" id="pcrEm"><b>EMERGENCY</b><span>black &middot; mute &middot; fan 0</span></button>
       <button type="button" class="pcr-safe" id="pcrSafe"><b>SAFE</b><span>back to normal</span></button>
+      <button type="button" class="pcr-go" id="pcrGo" disabled><b id="pcrGoB">SEND</b><span id="pcrGoS">actions</span></button>
     </div>
     <div class="pcr-flag red" id="pcrFlagEm">Emergency is ON. Press SAFE to undo.</div>
     <div class="pcr-flag amber" id="pcrFlagAd">The PC script is not running as Administrator, so the CPU limit, fans and EMERGENCY can&rsquo;t change anything. Temperature and usage still work.</div>
@@ -15699,12 +15782,30 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
   </div>
 
   <div class="pcr-scroll" id="pcrScroll">
-    <div class="pcr-card" id="pcrCardTemp">
-      <div class="pcr-h"><span>CPU temperature</span><span class="pcr-mut" id="pcrTempAge"></span></div>
-      <div class="pcr-temp"><b id="pcrTemp">&ndash;</b><small>&deg;C</small><em id="pcrTempWord"></em></div>
-      <div class="pcr-gauge" id="pcrGauge"><i class="tick" id="pcrTick"></i><i class="dot" id="pcrDot" style="left:0%"></i></div>
-      <div class="pcr-scale"><span>30&deg;</span><span>50&deg;</span><span>70&deg;</span><span>90&deg;</span></div>
-      <svg class="pcr-spark" id="pcrSpark" viewBox="0 0 300 38" preserveAspectRatio="none"><polyline id="pcrSparkLine" points=""/></svg>
+    <div class="pcr-card" id="pcrCardSt">
+      <div class="pcr-h"><span>Right now</span><span class="pcr-mut" id="pcrStNote"></span></div>
+      <div class="pcr-stgrid" id="pcrStGrid"></div>
+    </div>
+
+    <div class="pcr-card" id="pcrCardCpu">
+      <div class="pcr-h"><span>Limit CPU</span><span class="pcr-mut" id="pcrCpuNote2"></span></div>
+      <div class="pcr-line" id="pcrRowCo"><span>On</span><label class="pcr-sw"><input type="checkbox" id="pcrCo"><i></i></label></div>
+      <div class="pcr-rs"><div class="pcr-line" id="pcrRowC"><span>Limit</span><b id="pcrCapNum">100%</b></div>
+      <input type="range" class="pcr-range" id="pcrCap" min="1" max="100" step="1" value="100"></div>
+    </div>
+
+
+    <div class="pcr-card" id="pcrCardFan">
+      <div class="pcr-h"><span>Fans</span><span class="pcr-mut" id="pcrFanNote"></span></div>
+      <div class="pcr-line" style="margin-top:8px"><span>Current fan speed</span><b id="pcrFanNow">&ndash;</b></div>
+      <div class="pcr-line" id="pcrRowF"><span>Fans off</span><label class="pcr-sw"><input type="checkbox" id="pcrF"><i></i></label></div>
+      <div class="pcr-rs"><div class="pcr-line" id="pcrRowT"><span>Off until</span><b id="pcrThNum">70&deg;C</b></div>
+      <input type="range" class="pcr-range" id="pcrTh" min="65" max="85" step="1" value="70"></div>
+      <div class="pcr-note">Above that temperature the fans start by themselves, so they can never be stuck off on a hot PC.</div>
+      <div class="pcr-line" id="pcrRowFm" style="margin-top:14px"><span>Set fan speed</span><label class="pcr-sw"><input type="checkbox" id="pcrFm"><i></i></label></div>
+      <div class="pcr-rs"><div class="pcr-line" id="pcrRowFs"><span>Speed</span><b id="pcrFsNum">50%</b></div>
+      <input type="range" class="pcr-range" id="pcrFs" min="0" max="100" step="1" value="50"></div>
+      <div class="pcr-note">Holds the fans at this speed. Above about 78&deg;C they speed up by themselves, so it can never overheat. SAFE puts the normal fans back.</div>
     </div>
 
     <div class="pcr-card pcr-bmcard" id="pcrCardBm">
@@ -15719,57 +15820,58 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
       <div class="pcr-note" id="pcrBmHelp">Switch things here, then press Send actions. SAFE, Shift+F8 on the PC, or the automatic 5-minute safety put the black mode and every changed brightness back to normal.</div>
     </div>
 
-    <div class="pcr-card" id="pcrCardCpu">
-      <div class="pcr-h"><span>CPU</span><span class="pcr-mut" id="pcrCpuNote"></span></div>
-      <div class="pcr-line" style="margin-top:10px"><span>Current usage</span><b id="pcrUse">&ndash;</b></div>
-      <div class="pcr-meter"><i id="pcrUseBar"></i></div>
-      <div class="pcr-line" style="margin-top:12px"><span>RAM usage</span><b id="pcrRam">&ndash;</b></div>
-      <div class="pcr-meter"><i id="pcrRamBar"></i></div>
-      <div class="pcr-line" id="pcrRowCo"><span>Limit CPU</span><label class="pcr-sw"><input type="checkbox" id="pcrCo"><i></i></label></div>
-      <div class="pcr-line" id="pcrRowC" style="margin-top:6px"><span>Target (limit)</span><b id="pcrCapNum">100%</b></div>
-      <input type="range" class="pcr-range" id="pcrCap" min="1" max="100" step="1" value="100">
-    </div>
-
-    <div class="pcr-card" id="pcrCardFan">
-      <div class="pcr-h"><span>Fans</span><span class="pcr-mut" id="pcrFanNote"></span></div>
-      <div class="pcr-line" style="margin-top:8px"><span>Current fan speed</span><b id="pcrFanNow">&ndash;</b></div>
-      <div class="pcr-line" id="pcrRowF"><span>Fans off</span><label class="pcr-sw"><input type="checkbox" id="pcrF"><i></i></label></div>
-      <div class="pcr-line" id="pcrRowT" style="margin-top:6px"><span>They stay off until</span><b id="pcrThNum">70&deg;C</b></div>
-      <input type="range" class="pcr-range" id="pcrTh" min="65" max="85" step="1" value="70">
-      <div class="pcr-note">Above that temperature the fans start by themselves, so they can never be stuck off on a hot PC.</div>
-      <div class="pcr-line" id="pcrRowFm" style="margin-top:14px"><span>Set fan speed</span><label class="pcr-sw"><input type="checkbox" id="pcrFm"><i></i></label></div>
-      <div class="pcr-line" id="pcrRowFs" style="margin-top:6px"><span>Speed</span><b id="pcrFsNum">50%</b></div>
-      <input type="range" class="pcr-range" id="pcrFs" min="0" max="100" step="1" value="50">
-      <div class="pcr-note">Holds the fans at this speed. Above about 78&deg;C they speed up by themselves, so it can never overheat. SAFE puts the normal fans back.</div>
-    </div>
-
-    <div class="pcr-card" id="pcrCardEm">
-      <div class="pcr-h"><span>Emergency</span><span class="pcr-mut">what the red button turns ON</span></div>
-      <div class="pcr-line" style="margin-top:10px" id="pcrRowEk"><span>Black screen (all screens, no mouse)</span><label class="pcr-sw"><input type="checkbox" id="pcrEmK"><i></i></label></div>
-      <div class="pcr-line"><span>Sound to 0</span><label class="pcr-sw"><input type="checkbox" id="pcrEmS"><i></i></label></div>
-      <div class="pcr-line"><span>Fan speed to 0</span><label class="pcr-sw"><input type="checkbox" id="pcrEmF"><i></i></label></div>
-      <div class="pcr-line"><span>Lock GPU clocks (lowest)</span><label class="pcr-sw"><input type="checkbox" id="pcrEmG"><i></i></label></div>
-      <div class="pcr-line" style="margin-top:8px"><span>CPU limit</span><b id="pcrEmNum">no limit</b></div>
-      <input type="range" class="pcr-range" id="pcrEmC" min="1" max="100" step="1" value="100">
-      <div class="pcr-note">Everything you switch on here is turned ON at once, whatever state it was in. The fans still start by themselves when the PC gets hot. SAFE (or Shift+F8 on the PC) puts it all back: black screen off, sound back, fans normal.</div>
-    </div>
-
     <div class="pcr-card" id="pcrCardFi">
       <div class="pcr-h"><span>Fisch bot script</span><span class="pcr-mut" id="pcrFiNote">not running</span></div>
-      <div class="pcr-line" id="pcrRowB"><span>F3 &middot; Black screen</span><label class="pcr-sw"><input type="checkbox" id="pcrB"><i></i></label></div>
+      <div id="pcrRowB" hidden><input type="checkbox" id="pcrB"></div>
       <div class="pcr-keys">
-        <button type="button" class="pcr-key" id="pcrK2"><b>F2</b><span>Start / stop the bot</span></button>
-        <button type="button" class="pcr-key" id="pcrK1"><b>F1</b><span>Peek / hide overlay</span></button>
+        <button type="button" class="pcr-key" id="pcrK1"><b>F1</b></button>
+        <button type="button" class="pcr-key" id="pcrK2"><b>F2</b></button>
+        <button type="button" class="pcr-key" id="pcrK3"><b>F3</b></button>
       </div>
-      <div class="pcr-note" id="pcrFiHelp">These only work while your Fisch bot script is running on the PC. A tapped key is pressed once when you press Send actions.</div>
+      <div class="pcr-note" id="pcrFiHelp" hidden></div>
+    </div>
+    <div class="pcr-bar pcr-bar-end">
+      <button type="button" class="pcr-back" id="pcrBack" aria-label="Back">&#8249;</button>
+      <div class="pcr-title">PC</div>
+      <div class="pcr-pill wait" id="pcrPill"><i></i><span id="pcrPillTxt">Connecting&hellip;</span></div>
     </div>
     <div class="pcr-pad"></div>
   </div>
 
-  <div class="pcr-send">
-    <div class="pcr-log" id="pcrLog">Nothing sent yet</div>
-    <button type="button" class="pcr-go" id="pcrGo" disabled>Send actions</button>
+  <div class="pcr-pops" id="pcrPops" hidden>
+    <div class="pcr-card" id="pcrCardTemp">
+      <div class="pcr-h"><span>CPU temperature</span><span class="pcr-mut" id="pcrTempAge"></span></div>
+      <div class="pcr-temp"><b id="pcrTemp">&ndash;</b><small>&deg;C</small><em id="pcrTempWord"></em></div>
+      <div class="pcr-gauge" id="pcrGauge"><i class="tick" id="pcrTick"></i><i class="dot" id="pcrDot" style="left:0%"></i></div>
+      <div class="pcr-scale"><span>30&deg;</span><span>50&deg;</span><span>70&deg;</span><span>90&deg;</span></div>
+      <svg class="pcr-spark" id="pcrSpark" viewBox="0 0 300 38" preserveAspectRatio="none"><polyline id="pcrSparkLine" points=""/></svg>
+    </div>
+
+    <div class="pcr-card" id="pcrCardCpuU">
+      <div class="pcr-h"><span>CPU</span><span class="pcr-mut" id="pcrCpuNote"></span></div>
+      <div class="pcr-line" style="margin-top:10px"><span>Current usage</span><b id="pcrUse">&ndash;</b></div>
+      <div class="pcr-meter"><i id="pcrUseBar"></i></div>
+    </div>
+    <div class="pcr-card" id="pcrCardRam">
+      <div class="pcr-h"><span>RAM</span></div>
+      <div class="pcr-line" style="margin-top:10px"><span>RAM usage</span><b id="pcrRam">&ndash;</b></div>
+      <div class="pcr-meter"><i id="pcrRamBar"></i></div>
+    </div>
+
+    <div class="pcr-card" id="pcrCardEm">
+      <div class="pcr-h"><span>Emergency</span></div>
+      <div class="pcr-line" style="margin-top:10px" id="pcrRowEk"><span>Black screen (all screens, no mouse)</span><label class="pcr-sw"><input type="checkbox" id="pcrEmK"><i></i></label></div>
+      <div class="pcr-line"><span>Sound to 0</span><label class="pcr-sw"><input type="checkbox" id="pcrEmS"><i></i></label></div>
+      <div class="pcr-line"><span>Fan speed to 0</span><label class="pcr-sw"><input type="checkbox" id="pcrEmF"><i></i></label></div>
+      <div class="pcr-line"><span>Lock GPU clocks (lowest)</span><label class="pcr-sw"><input type="checkbox" id="pcrEmG"><i></i></label></div>
+      <div class="pcr-rs"><div class="pcr-line"><span>CPU limit</span><b id="pcrEmNum">no limit</b></div>
+      <input type="range" class="pcr-range" id="pcrEmC" min="1" max="100" step="1" value="100"></div>
+      <div class="pcr-note">Everything you switch on here is turned ON at once, whatever state it was in. The fans still start by themselves when the PC gets hot. SAFE (or Shift+F8 on the PC) puts it all back: black screen off, sound back, fans normal.</div>
+    </div>
+
   </div>
+  <div class="pcr-sheet" id="pcrSheet" hidden><div class="pcr-sheet-bg" id="pcrSheetBg"></div><div class="pcr-sheet-box"><div class="pcr-sheet-top"><i></i><button type="button" id="pcrSheetX" aria-label="Close">&times;</button></div><div class="pcr-sheet-body" id="pcrSheetBody"></div></div></div>
+  <div class="pcr-send" hidden><div class="pcr-log" id="pcrLog"></div><input type="checkbox" id="pcrLive"></div>
 </div>
 
 <script>
@@ -15871,6 +15973,50 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
     if (l.length) l.forEach(function (m, k) { if (box.children[k]) updateRow(box.children[k], m); });
   }
 
+  /* ---------- "Right now": the limits that are active on the PC, and the main numbers ---------- */
+  var ST = [['temp', 'Temperature'], ['cu', 'CPU'], ['ru', 'RAM'], ['cpu', 'CPU limit'], ['fan', 'Fans'], ['rpm', 'Fan RPM'], ['gpu', 'GPU'], ['blk', 'Black mode'], ['snd', 'Sound'], ['scr', 'Screens'], ['em', 'Emergency'], ['auto', 'Auto-SAFE'], ['adm', 'Admin']];
+  /* green = good, red = bad (0 = good end, 1 = bad end) */
+  function goodColor(x) { x = Math.max(0, Math.min(1, x)); return 'hsl(' + Math.round(130 - x * 130) + ',72%,40%)'; }
+  /* ---------- popups: tap Temperature / CPU / RAM / Emergency in "Right now" ---------- */
+  var POP = { temp: 'pcrCardTemp', cu: 'pcrCardCpuU', ru: 'pcrCardRam', em: 'pcrCardEm' }, popOpen = '';
+  function openPop(k) {
+    var id = POP[k]; if (!id) return; closePop();
+    var card = $(id); popOpen = id; $('pcrSheetBody').appendChild(card); $('pcrSheet').hidden = false; $('pcrSheetBody').scrollTop = 0;
+  }
+  function closePop() {
+    if (!popOpen) { $('pcrSheet').hidden = true; return; }
+    $('pcrPops').appendChild($(popOpen)); popOpen = ''; $('pcrSheet').hidden = true;
+  }
+  $('pcrSheetBg').addEventListener('click', closePop); $('pcrSheetX').addEventListener('click', closePop);
+  $('pcrStGrid').addEventListener('click', function (e) { var d = e.target.closest && e.target.closest('.pcr-st'); if (d && d.id) { var k = d.id.slice(6); if (POP[k]) openPop(k); } });
+  function renderStatus() {
+    var g = $('pcrStGrid');
+    if (!g.firstChild) ST.forEach(function (s) { var d = document.createElement('div'); d.className = 'pcr-st' + (POP[s[0]] ? ' tap' : ''); d.id = 'pcrSt_' + s[0]; d.innerHTML = '<span></span><b></b>'; d.firstChild.textContent = s[1]; g.appendChild(d); });
+    var t = tele || {}, n = 0, v = {}, c = {}, col = {};
+    function set(k, val, cls) { v[k] = val; c[k] = cls || ''; if (cls === 'warn' || cls === 'bad') n++; }
+    if (!tele) { ST.forEach(function (s) { set(s[0], '\u2013', ''); }); }
+    else {
+      set('cpu', t.co ? t.c + '%' : 'none', t.co ? 'warn' : 'ok');
+      set('fan', t.fm ? 'speed ' + t.fs + '%' : t.f ? 'off < ' + t.th + '\u00b0' : 'normal', t.fm || t.f ? 'warn' : 'ok');
+      set('gpu', t.gp ? 'locked low' : 'normal', t.gp ? 'warn' : 'ok');
+      set('blk', t.bl ? 'ON' : 'off', t.bl ? 'warn' : 'ok');
+      set('snd', t.mu ? 'muted' : 'normal', t.mu ? 'warn' : 'ok');
+      var dm = monList().filter(function (m) { return m.o >= 0; }).length;
+      set('scr', dm ? dm + ' dimmed' : 'normal', dm ? 'warn' : 'ok');
+      set('em', t.em ? 'ON' : 'off', t.em ? 'bad' : 'ok');
+      var left = limit.left > 0 ? limit.left - (Date.now() - limit.at) / 1000 : 0;
+      set('auto', left > 0 ? fmtLeft(left) : 'nothing set', '');
+      set('cu', t.u != null ? t.u + '%' : '\u2013', ''); if (t.u != null) col.cu = goodColor((t.u - 20) / 75);
+      set('ru', t.r != null ? t.r + '%' : '\u2013', ''); if (t.r != null) col.ru = goodColor((t.r - 40) / 55);
+      set('rpm', (t.fc >= 0 ? t.fc : '\u2013') + ' / ' + (t.fg >= 0 ? t.fg : '\u2013'), '');
+      set('temp', t.t > 0 ? t.t + '\u00b0C' : '\u2013', t.t >= 88 ? 'bad' : t.t >= 75 ? 'warn' : ''); if (t.t > 0) col.temp = tempColor(t.t);
+      set('adm', t.ad ? 'yes' : 'NO', t.ad ? 'ok' : 'bad');
+    }
+    ST.forEach(function (s) { var el = $('pcrSt_' + s[0]), b = el.lastChild, cl = 'pcr-st ' + (POP[s[0]] ? 'tap ' : '') + c[s[0]]; if (el.className !== cl) el.className = cl; if (b.textContent !== v[s[0]]) b.textContent = v[s[0]]; b.style.color = col[s[0]] || ''; });
+    $('pcrStNote').textContent = !tele ? '' : n ? n + ' limit' + (n > 1 ? 's' : '') + ' active' : 'all normal';
+    $('pcrStNote').style.color = !tele ? '' : n ? '#d97706' : '#16a34a';
+  }
+
   /* ---------- top part: banners, auto-SAFE countdown, SAFE steps ---------- */
   function fmtLeft(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
   function setStep(id, cls, txt) {
@@ -15903,7 +16049,7 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
   }
 
   /* ---------- drawing ---------- */
-  function tempColor(t) { var x = Math.max(0, Math.min(1, (t - 35) / 60)); return 'hsl(' + Math.round(210 - x * 210) + ',85%,50%)'; }
+  function tempColor(t) { return goodColor((t - 40) / 50); }
   function tempWord(t) { return t < 45 ? 'Cool' : t < 60 ? 'Normal' : t < 75 ? 'Warm' : t < 88 ? 'Hot' : 'Very hot'; }
   function setPill(cls, txt) { $('pcrPill').className = 'pcr-pill ' + cls; $('pcrPillTxt').textContent = txt; }
   function setRange(el, v, lo, hi) { if (+el.value !== v) el.value = v; el.style.setProperty('--fill', ((v - lo) / (hi - lo) * 100) + '%'); }
@@ -15911,7 +16057,7 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
   function render() {
     var live = tele && st.teleAge != null && st.teleAge < 5000;
     var fresh = !!live;
-    ['pcrCardTemp', 'pcrCardBm', 'pcrCardCpu', 'pcrCardFan', 'pcrCardFi'].forEach(function (id) { $(id).classList.toggle('stale', !!tele && !fresh); });
+    ['pcrCardTemp', 'pcrCardSt', 'pcrCardBm', 'pcrCardCpu', 'pcrCardFan', 'pcrCardFi'].forEach(function (id) { $(id).classList.toggle('stale', !!tele && !fresh); });
     var young = Date.now() - openedAt < 12000;       // right after opening the PC may still be in its slow 5 s mode
     if (fresh) setPill('on', 'PC online');
     else if (young) setPill('wait', 'Connecting\u2026');
@@ -15937,11 +16083,11 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
 
     // CPU
     var u = tele ? tele.u : null;
-    $('pcrUse').textContent = u == null ? '–' : u + '%';
+    $('pcrUse').textContent = u == null ? '–' : u + '%'; $('pcrUse').style.color = u == null ? '' : goodColor((u - 20) / 75); $('pcrUseBar').style.background = u == null ? '' : goodColor((u - 20) / 75);
     $('pcrUseBar').style.width = (u == null ? 0 : u) + '%';
     var rp = tele && tele.r != null ? tele.r : null;
     $('pcrRam').textContent = rp == null ? '\u2013' : rp + '%' + (tele.rt ? '  \u00b7  ' + tele.ru + ' / ' + tele.rt + ' GB' : '');
-    $('pcrRamBar').style.width = (rp == null ? 0 : rp) + '%';
+    $('pcrRamBar').style.width = (rp == null ? 0 : rp) + '%'; $('pcrRam').style.color = rp == null ? '' : goodColor((rp - 40) / 55); $('pcrRamBar').style.background = rp == null ? '' : goodColor((rp - 40) / 55);
     $('pcrCo').checked = !!draft.co;
     setRange($('pcrCap'), draft.c, 1, 100);
     $('pcrCap').disabled = !draft.co;
@@ -15968,7 +16114,7 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
     $('pcrFiNote').style.color = fi ? '#16a34a' : '';
     $('pcrB').checked = !!draft.b;
     $('pcrB').disabled = !fi;
-    $('pcrK1').disabled = !fi; $('pcrK2').disabled = !fi;
+    $('pcrK1').disabled = !fi; $('pcrK2').disabled = !fi; $('pcrK3').disabled = !fi; $('pcrK3').classList.toggle('on', !!draft.b);
     $('pcrK1').classList.toggle('on', !!draft.k1); $('pcrK2').classList.toggle('on', !!draft.k2);
     $('pcrFiHelp').textContent = fi ? 'F3 turns the black screen on or off. F1 and F2 are pressed once when you press Send actions.' : 'These only work while your Fisch bot script is running on the PC.';
 
@@ -15982,10 +16128,10 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
     $('pcrFlagEm').textContent = 'Emergency is ON: ' + [emg.k ? 'black screen' : '', emg.s ? 'sound 0' : '', emg.f ? 'fan speed 0' : '', (tele && tele.co && tele.c < 100) ? 'CPU ' + tele.c + '%' : '', emg.g ? 'GPU lowest' : ''].filter(Boolean).join(' · ') + '. Press SAFE to undo.';
     $('pcrFlagAd').classList.toggle('show', !!(tele && tele.ad === 0));
 
-    renderBm(); renderTop();
+    renderBm(); renderTop(); renderStatus();
     var n = pending();
     $('pcrGo').disabled = n === 0;
-    $('pcrGo').textContent = n ? 'Send actions (' + n + ')' : 'Send actions';
+    $('pcrGoB').textContent = n ? 'SEND (' + n + ')' : 'SEND'; $('pcrGoS').textContent = n ? 'actions' : 'nothing yet';
   }
 
   function renderLog() {
@@ -16050,11 +16196,19 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
   }
 
   /* ---------- actions ---------- */
+  // brightness part of a send: your changes; and when black mode is turned off with no brightness change, the screens are told to stay exactly as they are (the PC would otherwise bring dimmed screens back by itself)
+  function mbOut() {
+    var s = monChanges();
+    if (s || !(changed('bm') && draft.bm === 0)) return s;
+    var a = []; monList().forEach(function (m) { if (m.k !== '-' && m.b >= 0 && a.length < 8) a.push(m.i + '=' + Math.round(m.b)); });
+    return a.join(',');
+  }
   function doSend() {
     if (!pending()) return;
     var keys = []; if (draft.k1) keys.push('F1'); if (draft.k2) keys.push('F2');
     var wantB = changed('b') ? draft.b : -1;
-    var cmd = { a: 'apply', co: draft.co ? 1 : 0, c: draft.c, f: draft.f ? 1 : 0, t: draft.t, b: wantB, k: keys, fm: draft.fm ? 1 : 0, fs: draft.fs, bm: changed('bm') ? draft.bm : -1, mb: monChanges() };
+    var bs = base(), v = function (k) { return changed(k) ? draft[k] : bs[k]; };      // anything you did not change is sent as what the PC already has, so it stays exactly as it is
+    var cmd = { a: 'apply', co: v('co') ? 1 : 0, c: v('c'), f: v('f') ? 1 : 0, t: v('t'), b: wantB, k: keys, fm: v('fm') ? 1 : 0, fs: v('fs'), bm: changed('bm') ? draft.bm : -1, mb: mbOut() };
     touched = {}; draft.k1 = 0; draft.k2 = 0;
     send(cmd); render();
   }
@@ -16107,15 +16261,24 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
   $('pcrB').addEventListener('change', function () { draft.b = this.checked ? 1 : 0; touched.b = true; render(); });
   $('pcrK1').addEventListener('click', function () { draft.k1 = draft.k1 ? 0 : 1; render(); });
   $('pcrK2').addEventListener('click', function () { draft.k2 = draft.k2 ? 0 : 1; render(); });
+  $('pcrK3').addEventListener('click', function () { draft.b = draft.b ? 0 : 1; touched.b = true; render(); });
+  // LIVE: changes are sent by themselves a moment after you let go (sliders send on release, not while dragging)
+  var live = false, liveT = 0;
+  live = false; try { localStorage.setItem('pcrLive', '0'); } catch (e) {}
+  function drawLive() { $('pcrLive').checked = live; ov.classList.toggle('live', live); }
+  function maybeSend() { if (!live) return; clearTimeout(liveT); liveT = setTimeout(function () { if (pending()) doSend(); }, 350); }
+  $('pcrLive').addEventListener('change', function () { live = this.checked; try { localStorage.setItem('pcrLive', live ? '1' : '0'); } catch (e) {} drawLive(); maybeSend(); });
+  $('pcrScroll').addEventListener('change', maybeSend);
+  $('pcrScroll').addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.pcr-key, .pcr-mini')) maybeSend(); });
+  drawLive();
   $('pcrBm').addEventListener('change', function () { draft.bm = this.checked ? 1 : 0; touched.bm = true; render(); });
   $('pcrBmFull').addEventListener('click', function () {      // black mode ON + every screen that can be dimmed to its lowest (staged: press Send actions)
     draft.bm = 1; touched.bm = true;
     monList().forEach(function (m) { if (m.k !== '-') { if (draft['m' + m.i] > 0) mon.prev[m.i] = draft['m' + m.i]; draft['m' + m.i] = 0; touched['m' + m.i] = true; } });
     render();
   });
-  $('pcrBmNorm').addEventListener('click', function () {      // black mode OFF + every darkened screen back to what it was
-    draft.bm = 0; touched.bm = true;
-    monList().forEach(function (m) { if (m.k !== '-' && m.o >= 0) { draft['m' + m.i] = m.o; touched['m' + m.i] = true; } });
+  $('pcrBmNorm').addEventListener('click', function () {      // black mode OFF, nothing else
+    draft.bm = 0; touched.bm = true;      // only the black mode: nothing else is touched
     render();
   });
   $('pcrMonScan').addEventListener('click', function () { mon.sig = ''; send({ a: 'scan' }); });
@@ -16123,12 +16286,15 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
   /* ---------- open / close ---------- */
   function open() {
     if (isOpen) return;
-    isOpen = true; openedAt = Date.now(); ov.hidden = false;
+    isOpen = true; openedAt = Date.now(); ov.hidden = false; lockPage(true);
     $('pcrScroll').scrollTop = 0;
     syncFab(); render(); renderLog(); poll();
     clearInterval(uiTick); uiTick = setInterval(renderTop, 500);
   }
-  function close() { isOpen = false; ov.hidden = true; clearTimeout(timer); clearInterval(uiTick); syncFab(); }
+  var lockY = 0;
+  function lockPage(on) { var h = document.documentElement, b = document.body; if (on) { if (b.classList.contains('pcr-lock')) return; lockY = window.pageYOffset || h.scrollTop || 0; b.style.top = (-lockY) + 'px'; h.classList.add('pcr-lock'); b.classList.add('pcr-lock'); } else { if (!b.classList.contains('pcr-lock')) return; h.classList.remove('pcr-lock'); b.classList.remove('pcr-lock'); b.style.top = ''; window.scrollTo(0, lockY); } }
+  ov.addEventListener('touchmove', function (e) { if (!(e.target.closest && e.target.closest('.pcr-scroll, .pcr-sheet-body'))) e.preventDefault(); }, { passive: false });
+  function close() { closePop(); isOpen = false; lockPage(false); ov.hidden = true; clearTimeout(timer); clearInterval(uiTick); syncFab(); }
   rowBtn.addEventListener('click', open);
 
   // the round PC button: shown only on the Month screen (the Month tab is the highlighted one), hidden while the PC screen is open
