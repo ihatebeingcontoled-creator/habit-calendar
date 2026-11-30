@@ -288,12 +288,15 @@ export async function onRequest({ request, env }) {
       const now = Date.now();
       const raw = (await request.text()).slice(0, 2000);
       const row = (await db.prepare('SELECT viewer_at, seq, sent_at, cmd, ack FROM pc_relay WHERE id = 1').first()) || { viewer_at: 0, seq: 0, sent_at: 0, cmd: '', ack: 0 };
-      let tele = '', ack = 0, ackms = 0;
+      let tele = '', ack = 0, ackms = 0, teleRes = 'none';          // teleRes: what happened to the numbers the PC sent (ok / bad = not valid JSON / long = too long / none = it sent none)
       for (const ln of raw.split('\n')) {
         const i = ln.indexOf('=');
         if (i < 1) continue;
         const k = ln.slice(0, i), v = ln.slice(i + 1).replace(/\r$/, '');
-        if (k === 'tele' && v.length <= 1800) { try { const o = JSON.parse(v); if (o && typeof o === 'object') tele = v; } catch (e) {} }
+        if (k === 'tele') {
+          if (v.length > 1800) teleRes = 'long';
+          else { teleRes = 'bad'; try { const o = JSON.parse(v); if (o && typeof o === 'object') { tele = v; teleRes = 'ok'; } } catch (e) {} }
+        }
         else if (k === 'ack') ack = parseInt(v, 10) || 0;
         else if (k === 'ackms') ackms = parseInt(v, 10) || 0;
       }
@@ -303,7 +306,7 @@ export async function onRequest({ request, env }) {
       if (sets.length) await db.prepare('UPDATE pc_relay SET ' + sets.join(', ') + ' WHERE id = 1').bind(...vals).run();
       let cmd = '';
       try { const c = pcClean(JSON.parse(row.cmd || 'null')); if (c) cmd = pcLine(c); } catch (e) {}
-      return text('viewer=' + (now - row.viewer_at < PC_VIEWER_MS ? 1 : 0) + '\nseq=' + row.seq + '\nsent=' + row.sent_at + '\nnow=' + now + '\ncmd=' + cmd + '\n');
+      return text('viewer=' + (now - row.viewer_at < PC_VIEWER_MS ? 1 : 0) + '\nseq=' + row.seq + '\nsent=' + row.sent_at + '\nnow=' + now + '\ntele=' + teleRes + '\ncmd=' + cmd + '\n');
     }
 
     // ───────── from the page (cookie, already checked by the gate) ─────────
@@ -1274,13 +1277,19 @@ PcApply(cmd, recv) {
                 info .= "   [screen " . mo.i . ": " . kd . ", " . mo.w . "x" . mo.h . "]"
             }
         }
-        rep := PcHttp("tele=" . PcTele() . Chr(10))        ; send the new list to the site right now and see whether it arrived
+        tl := PcTele()
+        rep := PcHttp("tele=" . tl . Chr(10))              ; send the new list to the site right now and see what the site did with it
+        nScr := IsObject(pcMons) ? pcMons.MaxIndex() : 0
         if (rep = "")
-            rpt := "Reported back to the phone page: NO - the site did not answer, the new list was NOT sent"
-        else if (InStr(rep, "viewer=1"))
-            rpt := "Reported back to the phone page: YES - list sent (" . (IsObject(pcMons) ? pcMons.MaxIndex() : 0) . " screens), the phone page is open"
-        else
-            rpt := "Reported back to the site: YES, but the phone page does not look open right now"
+            rpt := "Reported back: NO - the site did not answer, the list was NOT sent"
+        else if (!InStr(rep, "tele="))
+            rpt := "Reported back: unknown - the site file is old, upload the new screentime.js"
+        else if (InStr(rep, "tele=ok"))
+            rpt := "Reported back: YES - the site STORED the list (" . nScr . " screens)" . (InStr(rep, "viewer=1") ? ", phone page is open" : ", but the phone page does not look open")
+        else {
+            Clipboard := tl
+            rpt := "Reported back: the site REJECTED the data (" . (InStr(rep, "tele=long") ? "too long" : "not valid") . ") - it is in your clipboard, paste it to Claude"
+        }
         PcShow(head . "   |   " . rpt, "Windows reports " . mcAll . " screen(s) (" . mcDesk . " on the desktop)" . info . (pcMonBusy ? "   (a brightness change was still running)" : ""), "1F3A5F")
         return
     }
@@ -1806,10 +1815,10 @@ PcMonMakeJson() {
             o := -1
             key := "m" . mo.i
             if (IsObject(pcMonOrig) && pcMonOrig.HasKey(key))
-                o := pcMonOrig[key]
+                o := PcN(pcMonOrig[key], -1)
             if (js != "")
                 js .= ","
-            js .= "{" . q . "i" . q . ":" . mo.i . "," . q . "k" . q . ":" . q . mo.k . q . "," . q . "b" . q . ":" . mo.b . "," . q . "o" . q . ":" . o . "," . q . "w" . q . ":" . mo.w . "," . q . "h" . q . ":" . mo.h . "," . q . "p" . q . ":" . (mo.i = prim ? 1 : 0) . "," . q . "c" . q . ":" . (pcMonCov["m" . mo.i] ? 1 : 0) . "," . q . "ct" . q . ":" . (mo.ct = "" ? -1 : mo.ct) . "}"
+            js .= "{" . q . "i" . q . ":" . mo.i . "," . q . "k" . q . ":" . q . mo.k . q . "," . q . "b" . q . ":" . PcN(mo.b, -1) . "," . q . "o" . q . ":" . o . "," . q . "w" . q . ":" . PcN(mo.w, 0) . "," . q . "h" . q . ":" . PcN(mo.h, 0) . "," . q . "p" . q . ":" . (mo.i = prim ? 1 : 0) . "," . q . "c" . q . ":" . (pcMonCov["m" . mo.i] ? 1 : 0) . "," . q . "ct" . q . ":" . PcN(mo.ct, -1) . "}"
         }
     }
     pcMonJson := "[" . js . "]"
@@ -2027,6 +2036,12 @@ PcMonDimmed() {
     return 0
 }
 
+; a number for the JSON that goes to the phone: anything that is not a number (empty, text) becomes the default, so one bad value can never make the whole data unreadable
+PcN(v, d) {
+    if v is number
+        return v + 0
+    return d
+}
 PcMonTick() {
     global pcViewer, pcMonScanAt
     if (pcViewer && (!pcMonScanAt || A_TickCount - pcMonScanAt > 60000))
