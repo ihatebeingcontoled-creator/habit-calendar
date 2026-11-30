@@ -3908,6 +3908,7 @@ const PIP_MAX = 3;
       showBirthdays:           true,
       disableZoom:             false,
       liveSend:                false,
+      emg:                     null,
     };
 
     // Pulls the shared settings from D1 on every load. No local fallback —
@@ -3922,7 +3923,7 @@ const PIP_MAX = 3;
       } catch (e) {}
       return s;
     }
-    function pushLive() { window.pcLiveSend = !!settings.liveSend; try { window.dispatchEvent(new Event('pclive')); } catch (e) {} const tg = document.getElementById('toggleLiveSend'); if (tg) tg.checked = !!settings.liveSend; }
+    function pushLive() { window.pcEmgIn = settings.emg || null; try { window.dispatchEvent(new Event('pcemg')); } catch (e) {} window.pcLiveSend = !!settings.liveSend; try { window.dispatchEvent(new Event('pclive')); } catch (e) {} const tg = document.getElementById('toggleLiveSend'); if (tg) tg.checked = !!settings.liveSend; }
     async function loadSettingsFromServer() {
       try {
         const r = await fetch('/api/habits?resource=settings', { cache: 'no-store' });
@@ -4138,7 +4139,7 @@ const PIP_MAX = 3;
       btn.disabled = true;
       btn.textContent = t('saving');
 
-      settings = { ...pendingSettings };
+      settings = { ...pendingSettings, emg: settings.emg };
       let ok = true;
       try {
         await saveSettingsToServer();
@@ -5936,6 +5937,14 @@ const PIP_MAX = 3;
     document.getElementById('toggleWarnUnsaved').addEventListener('change', (e) => {
       pendingSettings.warnUnsavedChanges = e.target.checked;
     });
+
+    // Emergency options of the PC screen: saved to D1 (inside the settings) a moment after every change
+    let emgSaveT = 0;
+    window.pcSaveEmg = (e) => {
+      settings.emg = { ...e }; if (pendingSettings) pendingSettings.emg = settings.emg;
+      clearTimeout(emgSaveT);
+      emgSaveT = setTimeout(() => { saveSettingsToServer().catch(() => { /* offline: this phone still keeps its own copy */ }); }, 500);
+    };
 
     // "Send PC changes instantly": saved to D1 the moment you flip it (no need to press Save), so every device uses the same choice
     document.getElementById('toggleLiveSend').addEventListener('change', (e) => {
@@ -15939,6 +15948,9 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
       <div class="pcr-line"><span>Lock GPU clocks (lowest)</span><label class="pcr-sw"><input type="checkbox" id="pcrEmG"><i></i></label></div>
       <div class="pcr-rs"><div class="pcr-line"><span>CPU limit</span><b id="pcrEmNum">no limit</b></div>
       <input type="range" class="pcr-range" id="pcrEmC" min="1" max="100" step="1" value="100"></div>
+      <div class="pcr-line"><span>Contrast of the external monitor</span><label class="pcr-sw"><input type="checkbox" id="pcrEmCn"><i></i></label></div>
+      <div class="pcr-rs" id="pcrEmCtRow"><div class="pcr-line"><span>Set it to</span><b id="pcrEmCtNum">0%</b></div>
+      <input type="range" class="pcr-range" id="pcrEmCt" min="0" max="100" step="1" value="0"></div>
       <div class="pcr-note">Everything you switch on here is turned ON at once, whatever state it was in. The fans still start by themselves when the PC gets hot. SAFE (or Shift+F8 on the PC) puts it all back: black screen off, sound back, fans normal.</div>
     </div>
 
@@ -15973,9 +15985,15 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   var isOpen = false, timer = 0, openedAt = 0, fastUntil = 0;
   var tele = null, st = { teleAge: null, seq: 0, ack: 0, ackMs: 0 };
   var draft = { co: 0, c: 100, f: 0, t: 70, b: 0, k1: 0, k2: 0, fm: 0, fs: 50, bm: 0 };
-  var emg = { e: 100, g: 0, f: 1, s: 1, k: 1 };         // what EMERGENCY does (kept on this phone)
-  try { var sv = JSON.parse(localStorage.getItem('pcrEmg2') || 'null'); if (sv) { emg.e = Math.max(1, Math.min(100, +sv.e || 100)); emg.g = sv.g ? 1 : 0; emg.f = sv.f === 0 ? 0 : 1; emg.s = sv.s === 0 ? 0 : 1; emg.k = sv.k === 0 ? 0 : 1; } } catch (e) {}
-  function saveEmg() { try { localStorage.setItem('pcrEmg2', JSON.stringify(emg)); } catch (e) {} }
+  var emg = { e: 100, g: 0, f: 1, s: 1, k: 1, cn: 0, c: 0 };         // what EMERGENCY does (kept on this phone)
+  try { var sv = JSON.parse(localStorage.getItem('pcrEmg2') || 'null'); if (sv) { emg.e = Math.max(1, Math.min(100, +sv.e || 100)); emg.g = sv.g ? 1 : 0; emg.f = sv.f === 0 ? 0 : 1; emg.s = sv.s === 0 ? 0 : 1; emg.k = sv.k === 0 ? 0 : 1; emg.cn = sv.cn ? 1 : 0; emg.c = Math.max(0, Math.min(100, +sv.c || 0)); } } catch (e) {}
+  function saveEmg() { try { localStorage.setItem('pcrEmg2', JSON.stringify(emg)); } catch (e) {} try { if (window.pcSaveEmg) window.pcSaveEmg(emg); } catch (e) {} }      // also saved to D1 (the site's settings), so every device has the same Emergency options
+  function loadEmgIn() {      // what D1 has wins over this phone's own copy
+    var s = window.pcEmgIn; if (!s || typeof s !== 'object') return;
+    emg.e = Math.max(1, Math.min(100, +s.e || 100)); emg.g = s.g ? 1 : 0; emg.f = s.f === 0 ? 0 : 1; emg.s = s.s === 0 ? 0 : 1; emg.k = s.k === 0 ? 0 : 1; emg.cn = s.cn ? 1 : 0; emg.c = Math.max(0, Math.min(100, +s.c || 0));
+    try { localStorage.setItem('pcrEmg2', JSON.stringify(emg)); } catch (e) {}
+  }
+  loadEmgIn();
   var touched = {};                       // field name -> true while you changed it and have not sent it yet
   var holdSeq = 0, holdUntil = 0;         // after a send the screen keeps what you sent until the PC reports it
   var sent = null;                        // the last thing sent: { seq, tap, rtt, at }
@@ -16337,7 +16355,7 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     draft.co = emg.e < 100 ? 1 : 0; draft.c = emg.e; draft.f = 0; draft.fm = emg.f ? 1 : 0; draft.fs = 0; draft.t = 65;
     if (emg.k) { draft.bm = 1; monList().forEach(function (m) { if (m.k !== '-') draft['m' + m.i] = 0; }); }
     touched = {}; draft.k1 = 0; draft.k2 = 0;
-    send({ a: 'emergency', e: emg.e, eg: emg.g, ef: emg.f, es: emg.s, ek: emg.k }); render();
+    send({ a: 'emergency', e: emg.e, eg: emg.g, ef: emg.f, es: emg.s, ek: emg.k, ec: emg.cn ? emg.c : -1 }); render();
   }
   // SAFE: the PC runs it twice by itself; if the PC does not answer within a few seconds the phone sends it again (3 tries at most)
   function doSafe() {
@@ -16368,12 +16386,15 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
 
   $('pcrCo').addEventListener('change', function () { draft.co = this.checked ? 1 : 0; touched.co = true; render(); });
   $('pcrCap').addEventListener('input', function () { draft.c = +this.value; touched.c = true; if (!draft.co) { draft.co = 1; touched.co = true; } render(); });
-  function drawEmg() { $('pcrEmNum').textContent = emg.e >= 100 ? 'no limit' : emg.e + '%'; setRange($('pcrEmC'), emg.e, 1, 100); $('pcrEmG').checked = !!emg.g; $('pcrEmF').checked = !!emg.f; $('pcrEmS').checked = !!emg.s; $('pcrEmK').checked = !!emg.k; }
+  function drawEmg() { $('pcrEmNum').textContent = emg.e >= 100 ? 'no limit' : emg.e + '%'; setRange($('pcrEmC'), emg.e, 1, 100); $('pcrEmG').checked = !!emg.g; $('pcrEmF').checked = !!emg.f; $('pcrEmS').checked = !!emg.s; $('pcrEmK').checked = !!emg.k; $('pcrEmCn').checked = !!emg.cn; $('pcrEmCtNum').textContent = emg.c + '%'; setRange($('pcrEmCt'), emg.c, 0, 100); $('pcrEmCtRow').style.opacity = emg.cn ? '' : '.45'; }
   $('pcrEmC').addEventListener('input', function () { emg.e = +this.value; saveEmg(); drawEmg(); });
   $('pcrEmG').addEventListener('change', function () { emg.g = this.checked ? 1 : 0; saveEmg(); });
   $('pcrEmF').addEventListener('change', function () { emg.f = this.checked ? 1 : 0; saveEmg(); });
   $('pcrEmS').addEventListener('change', function () { emg.s = this.checked ? 1 : 0; saveEmg(); });
   $('pcrEmK').addEventListener('change', function () { emg.k = this.checked ? 1 : 0; saveEmg(); });
+  $('pcrEmCn').addEventListener('change', function () { emg.cn = this.checked ? 1 : 0; saveEmg(); drawEmg(); });
+  $('pcrEmCt').addEventListener('input', function () { emg.c = +this.value; saveEmg(); drawEmg(); });
+  window.addEventListener('pcemg', function () { loadEmgIn(); drawEmg(); });
   drawEmg();
   $('pcrF').addEventListener('change', function () { draft.f = this.checked ? 1 : 0; touched.f = true; if (draft.f && draft.fm) { draft.fm = 0; touched.fm = true; } render(); });
   $('pcrFm').addEventListener('change', function () { draft.fm = this.checked ? 1 : 0; touched.fm = true; touched.fs = true; if (draft.fm && draft.f) { draft.f = 0; touched.f = true; } render(); });
