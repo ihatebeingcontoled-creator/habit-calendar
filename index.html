@@ -16382,12 +16382,11 @@ textarea{background:rgba(20,33,61,.05);border-color:rgba(20,33,61,.2)}
 /* brightness sliders: dot 1 = BLACK (far left edge), dot 2 = lowest normal brightness */
 .bw{position:relative}.rs{--th:22px}#mon .mpl .rs{--th:16px}
 .bdot{position:absolute;top:50%;margin-top:-2.5px;left:calc(var(--th)/2 + (100% - var(--th))*var(--p)/100 - 2.5px);width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(8,12,28,.75);pointer-events:none;z-index:2}
-.apps{position:absolute;left:50%;bottom:9px;transform:translateX(-50%);display:flex;gap:4px;justify-content:center;max-width:92%;z-index:4;pointer-events:none;opacity:0;transition:opacity .3s}
-.apps.on{opacity:1}
-.apps i{font:700 12px var(--font-d);font-style:normal;padding:2px 8px;border-radius:99px;background:rgba(8,12,28,.6);color:#fff;white-space:nowrap}
-#mApps{left:210px;bottom:auto;top:113px;transform:translateX(-50%) translateZ(34px)}
-#mApps i{font-size:9px;padding:2px 7px}
-#app[data-p="lap"] #lApps,#app[data-p="mon"] #mApps,#app[data-p="send"] #mApps,#app.emgk .apps,#lid.dark #lApps,#mon.dark #mApps{opacity:0!important}
+.wl{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .3s}
+.wl.on{opacity:1}
+.wl.mw{inset:auto;top:0;height:100%;width:420px}
+.wl b{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;border:1px solid rgba(255,255,255,.6);border-radius:3px;background:rgba(255,255,255,.16);box-shadow:0 1px 4px rgba(0,0,0,.35);font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);letter-spacing:.02em}
+#app[data-p="lap"] #lApps,#app[data-p="mon"] .wl.mw,#app[data-p="send"] .wl.mw,#app.emgk .wl,#lid.dark #lApps,#mon.dark .wl{opacity:0!important}
 /* CPU & Fans: two columns split exactly in the middle */
 .two2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
 .two2>.blk,.two2>.sc,.two2>*{min-width:0}
@@ -16400,6 +16399,15 @@ textarea{background:rgba(20,33,61,.05);border-color:rgba(20,33,61,.2)}
 /* the panel's corners match the screen's corners (no sticking-out corners) */
 #pLap{border-radius:4px}
 .scr .ui::before{border-radius:inherit}
+/* brightness and contrast of a screen side by side (so the card is not taller than the panel) */
+.bc{display:block}
+/* laptop panel: a little tighter so the last slider is never cut */
+#pLap{padding-bottom:6px!important}#pLap .sc{gap:5px!important}#pLap .btn2{min-height:28px!important}#pLap .blk{padding:6px 8px!important}
+/* while a panel is open, only the wallpaper shows the live change (text stays readable) */
+#lid .wpi,#lid .wpf{filter:brightness(var(--lb,1));transition:filter .25s}
+#mon .wpi,#mon .wpf{filter:brightness(var(--mb,1)) contrast(var(--mc,1));transition:filter .25s}
+#mon.dark .wpi,#mon.dark .wpf{filter:brightness(0)}
+#lid.dark .wpi,#lid.dark .wpf{filter:brightness(0)}
 #bv{gap:6px}
 .bvw[data-v=emg].show{display:grid;grid-template-columns:1fr 1fr;column-gap:12px;row-gap:3px;grid-auto-flow:dense;align-content:start}
 .bvw[data-v=emg] .rw:first-child,.bvw[data-v=emg]>:has(input[type=range]),.bvw[data-v=emg] .nt{grid-column:1/-1}
@@ -16496,7 +16504,7 @@ textarea{background:rgba(20,33,61,.05);border-color:rgba(20,33,61,.2)}
           <div class="face fr"><div class="scr"><div class="ui">
             <div class="msg" id="lMsg"></div>
           </div>
-          <div class="pl" id="pLap"><div class="ptabs" id="lTabs"><button type="button" data-t="s" aria-pressed="true">Screens</button><button type="button" data-t="c" aria-pressed="false">CPU &amp; Fans</button><button type="button" data-t="k" aria-pressed="false">Keys</button></div><div class="pb"><div class="sc show" data-s="s"><div class="pr"><button class="btn2 dk" data-ctl="full" type="button">Full black<small>black + lowest brightness</small></button><button class="btn2" data-ctl="norm" type="button">All normal<small>back to how it was</small></button></div><div class="rw"><span id="scanNote">Waiting for the PC…</span><button class="lk" data-ctl="scan" type="button">Look again</button></div><div class="two2"><div class="blk" data-scr="l"><div class="ph3"><div class="mi" data-scr="l"><i style="--bg2:radial-gradient(120% 90% at 30% 20%,#4d93ff,#2563eb 55%,#1a46c4)"></i></div><div class="tt"><b data-val="name:l">Screen</b><small data-val="sub:l"></small></div></div><div class="rw"><span>Full black</span><button class="tg" data-ctl="black" data-scr="l" role="switch" aria-checked="false" aria-label="Full black" type="button"></button></div><div class="rs"><div class="rw"><span>Brightness</span><b data-val="bright:l"></b></div><div class="bw"><input type="range" data-ctl="bright" data-scr="l" min="0" max="100" value="80" aria-label="Brightness"><i class="bdot" style="--p:0"></i><i class="bdot" style="--p:12"></i></div></div></div><div class="blk" data-scr="x"><div class="ph3"><div class="mi" data-scr="x"><i style="--bg2:linear-gradient(180deg,#0f0838,#3b2390 60%,#8a5ee0)"></i></div><div class="tt"><b data-val="name:x">Screen</b><small data-val="sub:x"></small></div></div><div class="rw"><span>Full black</span><button class="tg" data-ctl="black" data-scr="x" role="switch" aria-checked="false" aria-label="Full black" type="button"></button></div><div class="rs"><div class="rw"><span>Brightness</span><b data-val="bright:x"></b></div><div class="bw"><input type="range" data-ctl="bright" data-scr="x" min="0" max="100" value="80" aria-label="Brightness"><i class="bdot" style="--p:0"></i><i class="bdot" style="--p:12"></i></div></div><div class="crow" data-scr="x"><div class="rs"><div class="rw"><span>Contrast</span><b data-val="contrast:x"></b></div><input type="range" data-ctl="contrast" data-scr="x" min="0" max="100" value="50" aria-label="Contrast"></div></div></div></div></div><div class="sc" data-s="c"><div class="two2"><div class="blk"><div class="tt"><b>CPU</b></div><div class="rw"><span>Limit the CPU</span><button class="tg" data-ctl="co" role="switch" aria-checked="false" aria-label="Limit the CPU" type="button"></button></div><div class="rs" data-dim="co"><div class="rw"><span>Limit</span><b data-val="cap"></b></div><input type="range" data-ctl="cap" min="1" max="100" value="100" aria-label="Limit"></div></div><div class="blk"><div class="tt"><b>Fans</b></div><div class="rw"><span>Now</span><b id="vFanNow">–</b></div><div class="rw"><span>Fans off</span><button class="tg" data-ctl="f" role="switch" aria-checked="false" aria-label="Fans off" type="button"></button></div><div class="rs" data-dim="f"><div class="rw"><span>Off until</span><b data-val="th"></b></div><input type="range" data-ctl="th" min="65" max="85" value="70" aria-label="Off until"></div><div class="rw"><span>Set speed</span><button class="tg" data-ctl="fm" role="switch" aria-checked="false" aria-label="Set speed" type="button"></button></div><div class="rs" data-dim="fm"><div class="rw"><span>Speed</span><b data-val="fs"></b></div><input type="range" data-ctl="fs" min="0" max="100" value="50" aria-label="Speed"></div></div></div></div><div class="sc" data-s="k"><div class="kg"><button class="kb" data-ctl="k1" type="button">F1</button><button class="kb" data-ctl="k2" type="button">F2</button><button class="kb" data-ctl="k3" type="button">F3</button></div><p class="nt" id="keyNote">These only work while your Fisch bot script is running on the PC.</p></div></div></div></div></div>
+          <div class="pl" id="pLap"><div class="ptabs" id="lTabs"><button type="button" data-t="s" aria-pressed="true">Screens</button><button type="button" data-t="c" aria-pressed="false">CPU &amp; Fans</button><button type="button" data-t="k" aria-pressed="false">Keys</button></div><div class="pb"><div class="sc show" data-s="s"><div class="pr"><button class="btn2 dk" data-ctl="full" type="button">Full black<small>black + lowest brightness</small></button><button class="btn2" data-ctl="norm" type="button">All normal<small>back to how it was</small></button></div><div class="rw"><span id="scanNote">Waiting for the PC…</span><button class="lk" data-ctl="scan" type="button">Look again</button></div><div class="two2"><div class="blk" data-scr="l"><div class="ph3"><div class="mi" data-scr="l"><i style="--bg2:radial-gradient(120% 90% at 30% 20%,#4d93ff,#2563eb 55%,#1a46c4)"></i></div><div class="tt"><b data-val="name:l">Screen</b><small data-val="sub:l"></small></div></div><div class="rw"><span>Full black</span><button class="tg" data-ctl="black" data-scr="l" role="switch" aria-checked="false" aria-label="Full black" type="button"></button></div><div class="bc"><div class="rs"><div class="rw"><span>Brightness</span><b data-val="bright:l"></b></div><div class="bw"><input type="range" data-ctl="bright" data-scr="l" min="0" max="100" value="80" aria-label="Brightness"><i class="bdot" style="--p:0"></i><i class="bdot" style="--p:12"></i></div></div></div></div><div class="blk" data-scr="x"><div class="ph3"><div class="mi" data-scr="x"><i style="--bg2:linear-gradient(180deg,#0f0838,#3b2390 60%,#8a5ee0)"></i></div><div class="tt"><b data-val="name:x">Screen</b><small data-val="sub:x"></small></div></div><div class="rw"><span>Full black</span><button class="tg" data-ctl="black" data-scr="x" role="switch" aria-checked="false" aria-label="Full black" type="button"></button></div><div class="bc"><div class="rs"><div class="rw"><span>Brightness</span><b data-val="bright:x"></b></div><div class="bw"><input type="range" data-ctl="bright" data-scr="x" min="0" max="100" value="80" aria-label="Brightness"><i class="bdot" style="--p:0"></i><i class="bdot" style="--p:12"></i></div></div><div class="crow" data-scr="x"><div class="rs"><div class="rw"><span>Contrast</span><b data-val="contrast:x"></b></div><input type="range" data-ctl="contrast" data-scr="x" min="0" max="100" value="50" aria-label="Contrast"></div></div></div></div></div></div><div class="sc" data-s="c"><div class="two2"><div class="blk"><div class="tt"><b>CPU</b></div><div class="rw"><span>Limit the CPU</span><button class="tg" data-ctl="co" role="switch" aria-checked="false" aria-label="Limit the CPU" type="button"></button></div><div class="rs" data-dim="co"><div class="rw"><span>Limit</span><b data-val="cap"></b></div><input type="range" data-ctl="cap" min="1" max="100" value="100" aria-label="Limit"></div></div><div class="blk"><div class="tt"><b>Fans</b></div><div class="rw"><span>Now</span><b id="vFanNow">–</b></div><div class="rw"><span>Fans off</span><button class="tg" data-ctl="f" role="switch" aria-checked="false" aria-label="Fans off" type="button"></button></div><div class="rs" data-dim="f"><div class="rw"><span>Off until</span><b data-val="th"></b></div><input type="range" data-ctl="th" min="65" max="85" value="70" aria-label="Off until"></div><div class="rw"><span>Set speed</span><button class="tg" data-ctl="fm" role="switch" aria-checked="false" aria-label="Set speed" type="button"></button></div><div class="rs" data-dim="fm"><div class="rw"><span>Speed</span><b data-val="fs"></b></div><input type="range" data-ctl="fs" min="0" max="100" value="50" aria-label="Speed"></div></div></div></div><div class="sc" data-s="k"><div class="kg"><button class="kb" data-ctl="k1" type="button">F1</button><button class="kb" data-ctl="k2" type="button">F2</button><button class="kb" data-ctl="k3" type="button">F3</button></div><p class="nt" id="keyNote">These only work while your Fisch bot script is running on the PC.</p></div></div></div></div></div>
           <div class="face bk"></div>
         </div>
 
@@ -16843,10 +16851,11 @@ function renderTop(){
     if(t.em){var parts=[emg.k?'black screen':'',emg.s?'sound 0':'',emg.f?'fan speed 0':'',t.co&&t.c<100?'CPU '+t.c+'%':'',emg.g?'GPU lowest':''].filter(Boolean);h+='<div class="fl red">Emergency is ON: '+esc(parts.join(' · '))+'. Press SAFE to undo.</div>'}
     if(t.ad===0)h+='<div class="fl amber">The PC script is not running as Administrator, so the CPU limit, fans and EMERGENCY can’t change anything.</div>';
     if(t.bl&&!t.em)h+='<div class="fl dark">Black mode is ON: every screen is covered. SAFE brings everything back.</div>';
-    var recent=sent&&sent.chips&&Date.now()-sent.at<20000;
-    if(left>0||recent||safeRun){
+    var recent=sent&&sent.chips&&Date.now()-sent.at<1000;
+    var sr=safeRun&&Date.now()-(safeRun.doneAt||safeRun.t0)<1000;
+    if(left>0||recent||sr){
       var chips=sent&&sent.chips&&(left>0||recent)?sent.chips:(left>0?chipsFromTele():[]);
-      var title=safeRun?(safeRun.doneAt?'Back to normal':'SAFE sent'):(sent&&sent.title&&chips===sent.chips?sent.title:'Active on the PC');
+      var title=sr?(safeRun.doneAt?'Back to normal':'SAFE sent'):(sent&&sent.title&&chips===sent.chips?sent.title:'Active on the PC');
       var state='';
       if(sent&&sent.chips&&chips===sent.chips){
         if(sent.fail)state='<em class="bad">could not send</em>';
@@ -16858,7 +16867,7 @@ function renderTop(){
       var cls='sc2'+(left>0&&left<60?' crit':left>0&&left<120?' warn':'');
       h+='<div class="'+cls+'"><div class="sh"><b>'+esc(title)+'</b>'+state+'</div>'
         +(chips.length?'<div class="chips">'+chips.map(function(c){return '<span>'+esc(c)+'</span>'}).join('')+'</div>':'')
-        +(safeRun?stepsHtml():'')
+        +(sr?stepsHtml():'')
         +(left>0?'<div class="cd"><span>Auto-SAFE puts everything back in</span><b>'+fmtLeft(left)+'</b></div><div class="bar"><i style="width:'+Math.max(0,Math.min(100,left/300*100)).toFixed(1)+'%"></i></div>':'')
         +'</div>';
     }
@@ -16874,13 +16883,19 @@ function stepsHtml(){
 var PRETTY={chrome:'Chrome',msedge:'Edge',firefox:'Firefox',explorer:'File Explorer',code:'VS Code',discord:'Discord',spotify:'Spotify',robloxplayerbeta:'Roblox',notepad:'Notepad',steam:'Steam',taskmgr:'Task Manager',windowsterminal:'Terminal',cmd:'Terminal',powershell:'PowerShell',whatsapp:'WhatsApp',telegram:'Telegram',obs64:'OBS',gta5:'GTA V',gta5_enhanced:'GTA V',vlc:'VLC',opera:'Opera',brave:'Brave'};
 function appName(n){return PRETTY[n]||(n.charAt(0).toUpperCase()+n.slice(1))}
 (function(){['l','r'].forEach(function(c){var h=document.createElement('i');h.className='hg '+c;$('lid').appendChild(h)})})();
-(function(){var ls=$('lid').querySelector('.scr'),a=document.createElement('div');a.className='apps';a.id='lApps';ls.appendChild(a);
-  var b=document.createElement('div');b.className='apps';b.id='mApps';mon.appendChild(b)})();
+(function(){var ls=$('lid').querySelector('.scr'),a=document.createElement('div');a.className='wl';a.id='lApps';ls.appendChild(a);
+  mon.querySelectorAll('.sl').forEach(function(sl){var d=document.createElement('div');d.className='wl mw';d.style.left=(-sl._i*SW)+'px';sl.insertBefore(d,sl.querySelector('.mpl'))})})();
+function winHtml(list,k){
+  var fi=!!(tele&&tele.fi),h='';
+  for(var i=list.length-1;i>=0;i--){var w=list[i];if(!w||w.length<5)continue;
+    var n=fi&&/^roblox/.test(w[0])?'Fisch':appName(w[0]);
+    var sz=k==='l'?Math.round(Math.max(7,Math.min(16,Math.min(w[3]*.3,w[4]*.36)))):Math.round(Math.max(6,Math.min(14,Math.min(w[3]*.2,w[4]*.34))));
+    h+='<b style="left:'+w[1]+'%;top:'+w[2]+'%;width:'+w[3]+'%;height:'+w[4]+'%;font-size:'+sz+'px">'+esc(n)+'</b>'}
+  return h}
 function paintApps(){
-  var ap=tele&&tele.ap||{};
-  [['l','lApps'],['x','mApps']].forEach(function(p){var el=$(p[1]);if(!el)return;var m=monOf(p[0]),list=m&&ap[m.i]||[];
-    var key=list.join('|');if(el._k!==key){el._k=key;el.textContent='';list.slice(0,3).forEach(function(n){var i=document.createElement('i');i.textContent=appName(n);el.appendChild(i)})}
-    el.classList.toggle('on',!!list.length&&conn==='on'&&fresh())})
+  var ap=tele&&tele.ap||{},on=conn==='on'&&fresh();
+  [['l',[$('lApps')]],['x',[].slice.call(mon.querySelectorAll('.mw'))]].forEach(function(p){var m=monOf(p[0]),list=m&&ap[m.i]||[],html=winHtml(list,p[0]),key=html+(tele&&tele.fi?'f':'');
+    p[1].forEach(function(el){if(el._k!==key){el._k=key;el.innerHTML=html}el.classList.toggle('on',!!list.length&&on)})})
 }
 function paint(){
   document.querySelectorAll('[data-ctl]').forEach(paintCtl);
