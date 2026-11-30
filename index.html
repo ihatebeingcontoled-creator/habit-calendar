@@ -3913,14 +3913,25 @@ const PIP_MAX = 3;
     // Pulls the shared settings from D1 on every load. No local fallback —
     // if the fetch fails (offline etc.) we just keep the built-in defaults
     // for this session rather than showing a possibly-stale copy.
+    // "Send PC changes instantly": the server's value wins when it stores one; otherwise this phone's own saved choice is used (so it never flips back to off)
+    function withLive(server) {
+      let s = { ...DEFAULT_SETTINGS, ...server };
+      try {
+        if (server && typeof server.liveSend === 'boolean') localStorage.setItem('pcLiveSend', server.liveSend ? '1' : '0');
+        else s.liveSend = localStorage.getItem('pcLiveSend') === '1';
+      } catch (e) {}
+      return s;
+    }
+    function pushLive() { window.pcLiveSend = !!settings.liveSend; try { window.dispatchEvent(new Event('pclive')); } catch (e) {} const tg = document.getElementById('toggleLiveSend'); if (tg) tg.checked = !!settings.liveSend; }
     async function loadSettingsFromServer() {
       try {
         const r = await fetch('/api/habits?resource=settings', { cache: 'no-store' });
         if (r.ok) {
           const server = await r.json();
           if (server && typeof server === 'object') {
-            settings = { ...DEFAULT_SETTINGS, ...server };
+            settings = withLive(server);
             BootCache.set('settings', server);
+            pushLive();
           }
         }
       } catch { /* offline → keep defaults for this session */ }
@@ -3999,7 +4010,7 @@ const PIP_MAX = 3;
     }
     window.matchMedia('(max-width: 640px)').addEventListener('change', () => applyTitleFont());
     function applySettingsEffects() {
-      window.pcLiveSend = !!settings.liveSend; try { window.dispatchEvent(new Event('pclive')); } catch (e) {}
+      pushLive();
       applyTitleFont();
       applyStatsBarVisibility();
       applyNightMode();
@@ -5930,6 +5941,7 @@ const PIP_MAX = 3;
     document.getElementById('toggleLiveSend').addEventListener('change', (e) => {
       const on = e.target.checked;
       pendingSettings.liveSend = on; settings.liveSend = on;
+      try { localStorage.setItem('pcLiveSend', on ? '1' : '0'); } catch (err) {}
       window.pcLiveSend = on; try { window.dispatchEvent(new Event('pclive')); } catch (err) {}
       saveSettingsToServer().catch(() => { /* offline: it stays on for this session */ });
     });
@@ -5980,7 +5992,9 @@ const PIP_MAX = 3;
         if (c.get('files')) allFiles = c.get('files');
         if (c.get('targets')) { targetsData = c.get('targets'); rebuildTargetsByField(); }
         if (c.get('birthdays')) birthdaysData = c.get('birthdays');
-        if (c.get('settings')) settings = { ...DEFAULT_SETTINGS, ...c.get('settings') };
+        if (c.get('settings')) settings = withLive(c.get('settings'));
+        else settings = withLive({});
+        pushLive();
       } catch (e) {}
       const paintAll = () => {
         applyTitleFont();
@@ -15778,6 +15792,20 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
 .pcr-st.tap:active { filter: brightness(.94); }
 .pcr-bar-end { margin-top: 4px; padding: 4px 2px calc(6px + env(safe-area-inset-bottom, 0px)); }
 .pcr-bar-end .pcr-title { flex: 1; }
+/* fish swimming along the brightness bar (while the Fisch bot runs) and a light sweeping along it while data is on its way */
+.pcr-track { position: relative; }
+.pcr-track .pcr-range { display: block; width: 100%; }
+.pcr-fb { display: none; position: absolute; left: 14px; right: 14px; top: 0; bottom: 0; pointer-events: none; overflow: hidden; }
+.pcr-mon.fishy .pcr-fb { display: block; }
+.pcr-fb i { position: absolute; top: 50%; left: 0; margin-top: -8px; display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,.3)); }
+.pcr-fb svg path { fill: #ff9f0a; stroke: #fff; stroke-width: .7; }
+.pcr-fb .a { animation: pcrFishA 7s linear infinite; } .pcr-fb .b { animation: pcrFishA 10s linear infinite; animation-delay: -4s; margin-top: -14px; } .pcr-fb .c { animation: pcrFishB 8.5s linear infinite; animation-delay: -2s; margin-top: -3px; }
+.pcr-fb .c svg { transform: scaleX(-1); }
+@keyframes pcrFishA { from { left: -4%; } to { left: 100%; } }
+@keyframes pcrFishB { from { left: 100%; } to { left: -4%; } }
+.pcr-ov.busy .pcr-track::before { content: ''; position: absolute; left: 14px; right: 14px; top: 50%; height: 8px; margin-top: -4px; border-radius: 5px; pointer-events: none; z-index: 1; background: linear-gradient(90deg, transparent, rgba(255,255,255,.85), transparent) no-repeat; background-size: 30% 100%; animation: pcrShim .9s linear infinite; }
+@keyframes pcrShim { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+@media (prefers-reduced-motion: reduce) { .pcr-fb i { animation: none !important; } }
 /* the two stops of the brightness slider: 0% = black, and the lowest normal brightness */
 .pcr-bscale { position: relative; height: 30px; margin: 0 0 2px; }
 .pcr-bscale i { position: absolute; top: 2px; border-radius: 50%; }
@@ -15999,7 +16027,7 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     var row = document.createElement('div'); row.className = 'pcr-mon';
     row.innerHTML = '<div class="pcr-mon-top"><svg class="pcr-mi" viewBox="0 0 48 40" aria-hidden="true"><rect class="fr" x="2" y="2" width="44" height="28" rx="4"/><rect class="gl" x="6" y="6" width="36" height="20" rx="2"/><g class="fish"><g class="f1"><path d="M0 0c2-3 5-3 7 0c-2 3-5 3-7 0zM6.5 0l3-2.6v5.2z"/></g><g class="f2"><path d="M0 0c2-2.4 4-2.4 5.6 0c-1.6 2.4-3.6 2.4-5.6 0zM5.2 0l2.4-2v4z"/></g></g><path class="st" d="M16 36h16M24 30v6"/><g class="spin"><circle cx="39" cy="31" r="7.5" class="sb"/><circle cx="39" cy="31" r="4.6" class="sr"/></g></svg><div class="pcr-mon-name"><b></b><span></span></div><div class="pcr-mon-val">&ndash;</div></div>'
       + '<div class="pcr-line"><span>Full black</span><label class="pcr-sw"><input type="checkbox"><i></i></label></div>'
-      + '<input type="range" class="pcr-range" min="0" max="100" step="1" value="100">'
+      + '<div class="pcr-track"><input type="range" class="pcr-range" min="0" max="100" step="1" value="100"><div class="pcr-fb"><i class="a"><svg viewBox="0 0 14 8" width="26" height="15"><path d="M0.6 4c1.6-2.8 4.4-2.8 6.2 0c-1.8 2.8-4.6 2.8-6.2 0zM6.4 4l2.6-2.4v4.8z" transform="translate(2.4 0)"/></svg></i><i class="b"><svg viewBox="0 0 14 8" width="26" height="15"><path d="M0.6 4c1.6-2.8 4.4-2.8 6.2 0c-1.8 2.8-4.6 2.8-6.2 0zM6.4 4l2.6-2.4v4.8z" transform="translate(2.4 0)"/></svg></i><i class="c"><svg viewBox="0 0 14 8" width="26" height="15"><path d="M0.6 4c1.6-2.8 4.4-2.8 6.2 0c-1.8 2.8-4.6 2.8-6.2 0zM6.4 4l2.6-2.4v4.8z" transform="translate(2.4 0)"/></svg></i></div></div>'
       + '<div class="pcr-bscale"><i class="z"></i><i class="l"></i><span class="zt">BLACK</span><span class="lt">lowest</span></div>'
       + '<div class="pcr-rs pcr-ct"><div class="pcr-line"><span>Contrast</span><b class="pcr-ctv">&ndash;</b></div><input type="range" class="pcr-range pcr-ctr" min="0" max="100" step="1" value="50"></div>'
       + '<div class="pcr-note pcr-mon-note"></div>';
@@ -16286,18 +16314,20 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
 
   /* ---------- actions ---------- */
   // brightness part of a send: your changes; and when black mode is turned off with no brightness change, the screens are told to stay exactly as they are (the PC would otherwise bring dimmed screens back by itself)
+  var allNormal = false;      // set by the All normal button: always sent, and the PC puts every darkened screen back itself
   function mbOut() {
     var s = monChanges();
-    if (s || !(changed('bm') && draft.bm === 0)) return s;
+    if (allNormal || s || !(changed('bm') && draft.bm === 0)) return s;
     var a = []; monList().forEach(function (m) { if (m.k !== '-' && m.b >= 0 && a.length < 8) a.push(m.i + '=' + Math.round(m.b)); });
     return a.join(',');
   }
   function doSend() {
-    if (!pending()) return;
+    if (!allNormal && !pending()) return;
     var keys = []; if (draft.k1) keys.push('F1'); if (draft.k2) keys.push('F2');
     var wantB = changed('b') ? draft.b : -1;
     var bs = base(), v = function (k) { return changed(k) ? draft[k] : bs[k]; };      // anything you did not change is sent as what the PC already has, so it stays exactly as it is
-    var cmd = { a: 'apply', co: v('co') ? 1 : 0, c: v('c'), f: v('f') ? 1 : 0, t: v('t'), b: wantB, k: keys, fm: v('fm') ? 1 : 0, fs: v('fs'), bm: changed('bm') ? draft.bm : -1, mb: mbOut(), mc: ctChanges() };
+    var cmd = { a: 'apply', co: v('co') ? 1 : 0, c: v('c'), f: v('f') ? 1 : 0, t: v('t'), b: wantB, k: keys, fm: v('fm') ? 1 : 0, fs: v('fs'), bm: (changed('bm') || allNormal) ? draft.bm : -1, mb: mbOut(), mc: ctChanges() };
+    allNormal = false;
     touched = {}; draft.k1 = 0; draft.k2 = 0;
     send(cmd); render();
   }
@@ -16372,6 +16402,7 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     monList().forEach(function (m) {
       if (m.k !== '-' && (m.c || m.b <= 0 || draft['m' + m.i] <= 0)) { draft['m' + m.i] = m.o >= 0 ? m.o : (mon.prev[m.i] > 0 ? mon.prev[m.i] : 100); touched['m' + m.i] = true; }
     });
+    allNormal = true; draft.bm = 0;
     render(); doSend();
   });
   $('pcrMonScan').addEventListener('click', function () { mon.sig = ''; send({ a: 'scan' }); });
