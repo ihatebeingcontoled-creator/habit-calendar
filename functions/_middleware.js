@@ -1459,6 +1459,43 @@ async function deleteBirthday(url, env) {
   return json({ ok: true });
 }
 
+/* ── holidays sub-handlers (same as birthdays, own table, created on first use) ── */
+
+async function ensureHolidays(env) {
+  await env.DB.prepare(
+    'CREATE TABLE IF NOT EXISTS habit_holidays (id TEXT PRIMARY KEY, name TEXT NOT NULL, month INTEGER NOT NULL, day INTEGER NOT NULL, year INTEGER, repeatYearly INTEGER DEFAULT 1)'
+  ).run();
+}
+
+async function getHolidays(env) {
+  await ensureHolidays(env);
+  const { results } = await env.DB.prepare(
+    'SELECT id, name, month, day, year, repeatYearly FROM habit_holidays ORDER BY month ASC, day ASC'
+  ).all();
+  return json(results);
+}
+
+async function postHoliday(request, env) {
+  const b = await request.json();
+  if (!b.name || !b.month || !b.day) {
+    return json({ error: 'Missing name, month, or day' }, 400);
+  }
+  await ensureHolidays(env);
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    'INSERT INTO habit_holidays (id, name, month, day, year, repeatYearly) VALUES (?, ?, ?, ?, ?, ?)'
+  ).bind(id, b.name, b.month, b.day, b.year ?? null, b.repeatYearly === false ? 0 : 1).run();
+  return json({ ok: true, id });
+}
+
+async function deleteHoliday(url, env) {
+  const id = url.searchParams.get('id');
+  if (!id) return json({ error: 'Missing id' }, 400);
+  await ensureHolidays(env);
+  await env.DB.prepare('DELETE FROM habit_holidays WHERE id = ?').bind(id).run();
+  return json({ ok: true });
+}
+
 /* ── GET: habits, or targets if ?resource=targets ── */
 async function onRequestGet({ request, env }) {
   try {
@@ -1471,6 +1508,9 @@ async function onRequestGet({ request, env }) {
     }
     if (url.searchParams.get('resource') === 'birthdays') {
       return await getBirthdays(env);
+    }
+    if (url.searchParams.get('resource') === 'holidays') {
+      return await getHolidays(env);
     }
 
     const { results } = await env.DB.prepare('SELECT * FROM habits').all();
@@ -1515,6 +1555,9 @@ async function onRequestPost({ request, env }) {
     }
     if (url.searchParams.get('resource') === 'birthdays') {
       return await postBirthday(request, env);
+    }
+    if (url.searchParams.get('resource') === 'holidays') {
+      return await postHoliday(request, env);
     }
 
     const t = await request.json();
@@ -1587,6 +1630,9 @@ async function onRequestDelete({ request, env }) {
     }
     if (url.searchParams.get('resource') === 'birthdays') {
       return await deleteBirthday(url, env);
+    }
+    if (url.searchParams.get('resource') === 'holidays') {
+      return await deleteHoliday(url, env);
     }
     return json({ error: 'Not supported' }, 400);
   } catch (e) {
@@ -2029,7 +2075,24 @@ async function onRequestGet({ env, request }) {
       }
     }
 
-    if (!toSend.length && !dueBirthdays.length) return json({ ok: true, sent: 0 });
+    let dueHolidays = [];
+    if (inMidnightWindow) {
+      try {
+        await env.DB.prepare('CREATE TABLE IF NOT EXISTS habit_holidays (id TEXT PRIMARY KEY, name TEXT NOT NULL, month INTEGER NOT NULL, day INTEGER NOT NULL, year INTEGER, repeatYearly INTEGER DEFAULT 1)').run();
+        const { results: hols } = await env.DB.prepare('SELECT * FROM habit_holidays WHERE month = ? AND day = ?').bind(tmo, td).all();
+        const hCand = hols.filter((h) => h.repeatYearly !== 0 || h.year === ty);
+        if (hCand.length) {
+          const hKeys = hCand.map((h) => `holiday-${h.id}-${ty}`);
+          const { results: alreadySentH } = await env.DB.prepare(
+            `SELECT event_id FROM sent_notifications WHERE event_id IN (${hKeys.map(() => '?').join(',')})`
+          ).bind(...hKeys).all();
+          const sentHKeys = new Set(alreadySentH.map((r) => r.event_id));
+          dueHolidays = hCand.filter((h) => !sentHKeys.has(`holiday-${h.id}-${ty}`));
+        }
+      } catch (e) { /* holidays are optional; never block the other bells */ }
+    }
+
+    if (!toSend.length && !dueBirthdays.length && !dueHolidays.length) return json({ ok: true, sent: 0 });
 
     const { results: subs } = await env.DB.prepare('SELECT * FROM push_subscriptions').all();
 
@@ -2085,6 +2148,24 @@ async function onRequestGet({ env, request }) {
       markStmts.push(
         env.DB.prepare('INSERT OR REPLACE INTO sent_notifications (event_id, sent_at) VALUES (?, ?)')
           .bind(`birthday-${b.id}-${ty}`, Date.now())
+      );
+    }
+
+    for (const h of dueHolidays) {
+      const payload = { title: '🎉 ' + h.name, body: `Holiday · ${MONTH_NAMES[h.month - 1]} ${h.day}` };
+      for (const sub of subs) {
+        try {
+          const res = await sendPush(sub, payload, env);
+          if (res.status === 404 || res.status === 410) {
+            await env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(sub.id).run();
+          } else {
+            sentCount++;
+          }
+        } catch (err) { /* one bad subscription shouldn't block the rest */ }
+      }
+      markStmts.push(
+        env.DB.prepare('INSERT OR REPLACE INTO sent_notifications (event_id, sent_at) VALUES (?, ?)')
+          .bind(`holiday-${h.id}-${ty}`, Date.now())
       );
     }
 
@@ -3467,7 +3548,7 @@ async function onRequest({ request, env }) {
 })();
 
 // version counter of THIS file (added into the number shown in the page corner; bump it only when this file changes)
-const FILE_VERSION = 14;
+const FILE_VERSION = 15;
 const M_version = { onRequest: () => new Response(JSON.stringify({ v: FILE_VERSION }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) };
 
 // ================================ ROUTER ================================
