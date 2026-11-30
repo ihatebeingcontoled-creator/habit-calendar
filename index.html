@@ -15821,13 +15821,12 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     </div>
 
     <div class="pcr-card pcr-bmcard" id="pcrCardBm">
-      <div class="pcr-h"><span>Black mode</span><span class="pcr-mut" id="pcrBmNote">off</span></div>
-      <div class="pcr-line" id="pcrRowBm" style="margin-top:10px"><span>Black mode<small class="pcr-sub">covers every screen and hides the mouse. Nothing else changes.</small></span><label class="pcr-sw"><input type="checkbox" id="pcrBm"><i></i></label></div>
+      <div hidden><span id="pcrBmNote"></span><div id="pcrRowBm"><input type="checkbox" id="pcrBm"></div></div>
       <div class="pcr-presets">
         <button type="button" class="pcr-mini dark" id="pcrBmFull"><b>Full black</b><small>black + lowest brightness</small></button>
         <button type="button" class="pcr-mini" id="pcrBmNorm"><b>All normal</b><small>back to how it was</small></button>
       </div>
-      <div class="pcr-h" style="margin-top:18px"><span>Brightness of each screen</span><button type="button" class="pcr-link" id="pcrMonScan">Look again</button></div>
+      <div class="pcr-h" style="margin-top:10px;justify-content:flex-end"><button type="button" class="pcr-link" id="pcrMonScan">Look again</button></div>
       <div class="pcr-monlist" id="pcrMonList"></div>
       <div class="pcr-note" id="pcrBmHelp">Switch things here, then press Send actions. SAFE, Shift+F8 on the PC, or the automatic 5-minute safety put the black mode and every changed brightness back to normal.</div>
     </div>
@@ -15947,14 +15946,18 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   function monList() { return tele && tele.mo && tele.mo.length ? tele.mo : []; }
   function monCur(i) { var l = monList(); for (var k = 0; k < l.length; k++) if (l[k].i === i) return l[k]; return null; }
   function changedMon(i) { var m = monCur(i); return !!(m && m.k !== '-' && touched['m' + i] && draft['m' + i] !== m.b); }
-  function monPending() { var n = 0; monList().forEach(function (m) { if (changedMon(m.i)) n++; }); return n; }
+  function changedCt(i) { var m = monCur(i); return !!(m && m.k === 'x' && m.ct >= 0 && touched['ct' + i] && draft['ct' + i] !== m.ct); }
+  function ctChanges() { var p = []; monList().forEach(function (m) { if (changedCt(m.i)) p.push(m.i + '=' + draft['ct' + m.i]); }); return p.join(','); }
+  function monPending() { var n = 0; monList().forEach(function (m) { if (changedMon(m.i)) n++; if (changedCt(m.i)) n++; }); return n; }
   function monChanges() { var p = []; monList().forEach(function (m) { if (changedMon(m.i)) p.push(m.i + '=' + draft['m' + m.i]); }); return p.join(','); }
   function setText(el, txt) { if (el.textContent === txt) return; el.textContent = txt; el.classList.remove('pcr-pop'); void el.offsetWidth; el.classList.add('pcr-pop'); }
+  var LOW = 12, SNAP = 3;              // slowest normal brightness (where the slider holds) and the edge zone that switches the screen to night mode (black)
   function buildRow(m) {
     var row = document.createElement('div'); row.className = 'pcr-mon';
     row.innerHTML = '<div class="pcr-mon-top"><svg class="pcr-mi" viewBox="0 0 48 40" aria-hidden="true"><rect class="fr" x="2" y="2" width="44" height="28" rx="4"/><rect class="gl" x="6" y="6" width="36" height="20" rx="2"/><path class="st" d="M16 36h16M24 30v6"/></svg><div class="pcr-mon-name"><b></b><span></span></div><div class="pcr-mon-val">&ndash;</div></div>'
-      + '<div class="pcr-line"><span>Lowest brightness</span><label class="pcr-sw"><input type="checkbox"><i></i></label></div>'
+      + '<div class="pcr-line"><span>Night mode</span><label class="pcr-sw"><input type="checkbox"><i></i></label></div>'
       + '<input type="range" class="pcr-range" min="0" max="100" step="1" value="100">'
+      + '<div class="pcr-rs pcr-ct"><div class="pcr-line"><span>Contrast</span><b class="pcr-ctv">&ndash;</b></div><input type="range" class="pcr-range pcr-ctr" min="0" max="100" step="1" value="50"></div>'
       + '<div class="pcr-note pcr-mon-note"></div>';
     var sw = row.querySelector('input[type=checkbox]'), rg = row.querySelector('input[type=range]'), key = 'm' + m.i;
     sw.addEventListener('change', function () {
@@ -15963,7 +15966,14 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
       else draft[key] = cur && cur.o >= 0 ? cur.o : (mon.prev[m.i] > 0 ? mon.prev[m.i] : 100);
       touched[key] = true; render();
     });
-    rg.addEventListener('input', function () { draft[key] = +this.value; touched[key] = true; render(); });
+    // two stops on the left: down to LOW the slider is normal brightness and it HOLDS there; pushing on to the very edge makes it snap to 0 = night mode (that screen goes black)
+    row.querySelector('.pcr-ctr').addEventListener('input', function () { draft['ct' + m.i] = +this.value; touched['ct' + m.i] = true; render(); });
+    rg.addEventListener('input', function () {
+      var raw = +this.value, was = draft[key] <= 0, nv;
+      if (was) nv = raw >= LOW ? raw : 0; else nv = raw < SNAP ? 0 : raw < LOW ? LOW : raw;
+      if (+this.value !== nv) this.value = nv;
+      draft[key] = nv; touched[key] = true; render();
+    });
     return row;
   }
   function updateRow(row, m) {
@@ -15972,9 +15982,13 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     var rg = row.querySelector('input[type=range]'), sw = row.querySelector('input[type=checkbox]');
     row.querySelector('.pcr-mon-name b').textContent = 'Screen ' + m.i + ' \u00b7 ' + (m.k === 'l' ? 'laptop screen' : m.k === 'x' ? 'external monitor' : 'screen');
     row.querySelector('.pcr-mon-name span').textContent = m.w + '\u00d7' + m.h + (m.p ? ' \u00b7 main screen' : '');
-    setText(row.querySelector('.pcr-mon-val'), can ? v + '%' : '\u2013');
+    setText(row.querySelector('.pcr-mon-val'), can ? (v <= 0 ? 'Night' : v + '%') : '\u2013');
     rg.disabled = !can; sw.disabled = !can;
     if (can) { setRange(rg, v, 0, 100); sw.checked = v <= 0; }
+    var cm = monCur(m.i), hasCt = !!(cm && cm.k === 'x' && cm.ct >= 0), ckey = 'ct' + m.i, cv = draft[ckey];
+    if (cv == null || isNaN(cv)) cv = hasCt ? cm.ct : 50;
+    var ctRow = row.querySelector('.pcr-ct'); ctRow.style.display = hasCt ? '' : 'none';
+    if (hasCt) { setRange(row.querySelector('.pcr-ctr'), cv, 0, 100); setText(row.querySelector('.pcr-ctv'), cv + '%'); }
     row.style.setProperty('--lvl', can ? Math.max(0.1, v / 100) : 1);
     row.classList.toggle('chg', changedMon(m.i));
     row.classList.toggle('cover', !!(tele && tele.bl));
@@ -16237,7 +16251,7 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     var keys = []; if (draft.k1) keys.push('F1'); if (draft.k2) keys.push('F2');
     var wantB = changed('b') ? draft.b : -1;
     var bs = base(), v = function (k) { return changed(k) ? draft[k] : bs[k]; };      // anything you did not change is sent as what the PC already has, so it stays exactly as it is
-    var cmd = { a: 'apply', co: v('co') ? 1 : 0, c: v('c'), f: v('f') ? 1 : 0, t: v('t'), b: wantB, k: keys, fm: v('fm') ? 1 : 0, fs: v('fs'), bm: changed('bm') ? draft.bm : -1, mb: mbOut() };
+    var cmd = { a: 'apply', co: v('co') ? 1 : 0, c: v('c'), f: v('f') ? 1 : 0, t: v('t'), b: wantB, k: keys, fm: v('fm') ? 1 : 0, fs: v('fs'), bm: changed('bm') ? draft.bm : -1, mb: mbOut(), mc: ctChanges() };
     touched = {}; draft.k1 = 0; draft.k2 = 0;
     send(cmd); render();
   }
