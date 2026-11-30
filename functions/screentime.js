@@ -130,12 +130,14 @@ function pcClean(b) {
     fm: b.fm ? 1 : 0,                             // manual fan speed on
     fs: num(b.fs, 0, 100, 50),                    // manual fan speed (percent)
     e: num(b.e, 1, 100, 30),                      // EMERGENCY: CPU limit (percent)
+    es: b.es === 0 ? 0 : 1,                       // EMERGENCY: sound to 0
+    ek: b.ek === 0 ? 0 : 1,                       // EMERGENCY: black overlay
     eg: b.eg === 0 ? 0 : 1,                       // EMERGENCY: lock GPU clocks
     ef: b.ef === 0 ? 0 : 1,                       // EMERGENCY: fans off
     k: Array.isArray(b.k) ? [...new Set(b.k.filter((x) => PC_KEYS.includes(x)))] : [],   // keys to press once
   };
 }
-const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';fm:' + c.fm + ';fs:' + c.fs + ';e:' + c.e + ';eg:' + c.eg + ';ef:' + c.ef + ';k:' + c.k.join(',');
+const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';fm:' + c.fm + ';fs:' + c.fs + ';es:' + c.es + ';ek:' + c.ek + ';e:' + c.e + ';eg:' + c.eg + ';ef:' + c.ef + ';k:' + c.k.join(',');
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
@@ -610,7 +612,10 @@ if (GetConf()) {
 return
 
 QuitApp:
-; FORCE quit: no waiting for anything. If a limit is on, a hidden command (not waited for) puts the CPU / GPU back first.
+; FORCE quit: no waiting for anything (the cursor and the sound are given back first, that is instant).
+PcBlackOff()
+PcMuteOff()
+;  If a limit is on, a hidden command (not waited for) puts the CPU / GPU back first.
 if (pcCapOn || pcFans || pcEm || pcGpu || pcFanMan)
     Run, %ComSpec% /c powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100 & powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100 & powercfg /setactive SCHEME_CURRENT,, Hide
 Process, Close, % DllCall("GetCurrentProcessId")
@@ -1048,7 +1053,9 @@ PcInit() {
 }
 
 PcCleanup() {
-    global pcCapOn, pcFans, pcEm, pcGpu, hAcpi, pcFanMan
+    global pcCapOn, pcFans, pcEm, pcGpu, hAcpi, pcFanMan, pcBlack, pcMuted
+    PcBlackOff()
+    PcMuteOff()
     if (pcCapOn || pcFans || pcEm || pcGpu || pcFanMan)
         PcSafe()
     if (hAcpi)
@@ -1119,12 +1126,12 @@ PcSync() {
 }
 
 PcTick() {
-    global pcBusy, pcViewer, pcPeriod, pcCapOn, pcFans, pcGpu, pcEm, pcLimSince, pcFanMan
+    global pcBusy, pcViewer, pcPeriod, pcCapOn, pcFans, pcGpu, pcEm, pcLimSince, pcFanMan, pcBlack, pcMuted
     if (pcBusy)
         return
     pcBusy := 1
     ; SAFETY: nothing stays limited longer than 5 minutes (CPU limit, fans off, GPU lock or EMERGENCY) - it goes back to normal by itself
-    if (pcCapOn || pcFans || pcGpu || pcEm || pcFanMan) {
+    if (pcCapOn || pcFans || pcGpu || pcEm || pcFanMan || pcBlack || pcMuted) {
         if (!pcLimSince)
             pcLimSince := A_TickCount
         else if (A_TickCount - pcLimSince >= 300000) {
@@ -1197,9 +1204,9 @@ PcApply(cmd, recv) {
     if (act = "emergency") {
         ec := o.e + 0
         if (ec < 1 || ec > 100)
-            ec := 30
-        PcEmergency(ec, (o.eg = "0") ? 0 : 1, (o.ef = "0") ? 0 : 1)
-        PcShow(head, "EMERGENCY:  CPU limit " . ec . "%" . (o.eg = "0" ? "" : "  /  GPU clocks lowest") . (o.ef = "0" ? "" : "  /  fans off"), "8B1A1A")
+            ec := 100
+        PcEmergency(ec, (o.eg = "1") ? 1 : 0, (o.ef = "0") ? 0 : 1, (o.es = "0") ? 0 : 1, (o.ek = "0") ? 0 : 1)
+        PcShow(head, "EMERGENCY:  " . (o.ek = "0" ? "" : "black screen  /  ") . (o.es = "0" ? "" : "sound 0  /  ") . (o.ef = "0" ? "" : "fan speed 0  /  ") . (ec < 100 ? "CPU " . ec . "%  /  " : "") . (o.eg = "1" ? "GPU lowest" : ""), "8B1A1A")
         return
     }
     if (act = "safe") {
@@ -1293,20 +1300,108 @@ PcApply(cmd, recv) {
     PcShow(head, todo, "1B1B1F")
 }
 
-PcEmergency(ec := 30, eg := 1, ef := 1) {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan
-    pcFanMan := 0
-    PcSetCpuMax(ec)
-    pcCapOn := 1
-    pcCap := ec
+PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd
+    ; all of these are switched ON (never toggled): it does not matter whether any of them was already on
+    if (ek)
+        PcBlackOn()                               ; 1) black over every screen + cursor hidden, instantly
+    if (es)
+        PcMuteOn()                                ; 2) sound to 0
+    if (ef) {                                     ; 3) fan speed 0 (the fans still start by themselves when it gets hot)
+        PcFanSpeed(0)
+        pcFanMan := 1
+        pcFanSpd := 0
+        pcFans := 0
+    }
+    if (ec < 100) {                               ; optional: CPU limit
+        PcSetCpuMax(ec)
+        pcCapOn := 1
+        pcCap := ec
+    }
     if (eg)
         PcGpuLock(1)
-    if (ef) {
-        PcFansOff(65)
-        pcFans := 1
-        pcThresh := 65
-    }
+    if (ek)
+        PcBlackDim()                              ; laptop backlight to the lowest (last, it can be slow)
     pcEm := 1
+}
+
+; ---------- black overlay on every screen, hidden mouse cursor, laptop backlight (same as BLACK_F2.ahk) ----------
+PcBlackOn() {
+    global pcBlack
+    if (pcBlack)
+        return
+    DllCall("SetProcessDPIAware")
+    SysGet, vx, 76
+    SysGet, vy, 77
+    SysGet, vw, 78
+    SysGet, vh, 79
+    Gui, EB:Destroy
+    Gui, EB:+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000
+    Gui, EB:Color, 000000
+    Gui, EB:Show, x%vx% y%vy% w%vw% h%vh% NoActivate
+    VarSetCapacity(andMask, 128, 0xFF)
+    VarSetCapacity(xorMask, 128, 0)
+    for i, id in [32512, 32513, 32514, 32515, 32516, 32640, 32641, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651] {
+        hc := DllCall("CreateCursor", "Ptr", 0, "Int", 0, "Int", 0, "Int", 32, "Int", 32, "Ptr", &andMask, "Ptr", &xorMask, "Ptr")
+        DllCall("SetSystemCursor", "Ptr", hc, "UInt", id)
+    }
+    pcBlack := 1
+}
+PcBlackDim() {
+    global pcBr
+    if (pcBr != "" && pcBr >= 0)
+        return
+    pcBr := -1
+    try {
+        for o in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT CurrentBrightness FROM WmiMonitorBrightness", , 48)
+            pcBr := o.CurrentBrightness
+        if (pcBr >= 0) {
+            for o in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT * FROM WmiMonitorBrightnessMethods", , 48)
+                o.WmiSetBrightness(1, 0)
+        }
+    } catch e {
+    }
+}
+PcBlackOff() {
+    global pcBlack, pcBr
+    if (!pcBlack && !(pcBr != "" && pcBr >= 0))
+        return
+    Gui, EB:Destroy
+    DllCall("SystemParametersInfo", "UInt", 0x57, "UInt", 0, "Ptr", 0, "UInt", 0)     ; the normal cursors come back
+    pcBlack := 0
+    if (pcBr != "" && pcBr >= 0) {
+        b := pcBr
+        pcBr := -1
+        try {
+            for o in ComObjGet("winmgmts:root/wmi").ExecQuery("SELECT * FROM WmiMonitorBrightnessMethods", , 48)
+                o.WmiSetBrightness(1, b)
+        } catch e {
+        }
+    }
+}
+PcMuteOn() {
+    global pcMuted, pcVolSaved
+    if (pcMuted)
+        return
+    SoundGet, v
+    pcVolSaved := v
+    SoundSet, 0
+    pcMuted := 1
+}
+PcMuteOff() {
+    global pcMuted, pcVolSaved
+    if (!pcMuted)
+        return
+    SoundSet, %pcVolSaved%
+    pcMuted := 0
+}
+; the instant part of "back to normal": black off, cursor back, sound back, and the Fisch bot's own black screen off
+PcInstantSafe() {
+    PcBlackOff()
+    PcMuteOff()
+    fh := FischFind()
+    if (fh && FischBlack(fh))
+        FischPress("F3")
 }
 
 ; full path of nvidia-smi (quoted), or "" when this PC has none - then the GPU step is simply skipped, no error window
@@ -1378,6 +1473,7 @@ PcNAcpi(h, dev, ByRef val, len) {
 
 PcSafe() {
     global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcLimSince, pcFanMan
+    PcInstantSafe()
     pcFanMan := 0
     pcGpu := 0                                    ; the phone sees "normal" immediately, the reset itself follows
     pcCapOn := 0
@@ -1650,6 +1746,7 @@ return
 ; ============================================================================================================
 #MaxThreadsPerHotkey 1
 $+F8::
+    PcInstantSafe()                               ; FIRST and instantly: black screen off, cursor + sound back, Fisch black off
     ShPresses += 1
     ShBanner("DETECTED Shift+F8  (#" . ShPresses . ")  -  resetting the PC...", "8B1A1A")
     SoundBeep, 1500, 80
