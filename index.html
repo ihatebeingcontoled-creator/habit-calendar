@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 46 };</script>
+<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 47 };</script>
 <script>/* no browser right-click menu anywhere on the site (our own right-click editor / paste popups still work) */ window.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);</script>
   <meta charset="UTF-8" />
   <meta name="viewport" id="viewportMetaTag" content="width=device-width, initial-scale=1.0" />
@@ -2835,6 +2835,10 @@
     .ads-post-title { font-weight: 800; font-size: 14px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ads-post-cap { font-size: 12px; color: #7a7a80; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .ads-post-cap:empty { display: none; }
+    .ads-sum { font-size: 15px; font-weight: 800; margin: 2px 0 10px; }
+    .ads-post-n { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-right: 7px; border-radius: 10px; background: #111; color: #fff; font-size: 11px; font-weight: 800; vertical-align: 1px; }
+    body.night-mode .ads-post-n { background: #f5f5f5; color: #111; }
+    .ads-post-meta { font-size: 11.5px; font-weight: 700; color: #8a8a8e; margin-top: 2px; }
     .ads-post-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
     .ads-pchip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 800; color: #111; text-decoration: none; background: color-mix(in srgb, var(--c) 16%, transparent); border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent); -webkit-tap-highlight-color: transparent; }
     .ads-pchip i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
@@ -13806,12 +13810,17 @@ const PIP_MAX = 3;
       /* ---------- day sheet: the ads posted from the dashboard that day ---------- */
       function appendPosts(s, k) {
         const list = posts[k]; if (!list || !list.length) return;
-        const box = h('div', 'ads-posts'); box.appendChild(h('div', 'ads-q', 'Posted from the dashboard'));
+        const box = h('div', 'ads-posts');
+        const nVid = list.filter((po) => (po.platforms || []).some((x) => !x.failed)).length, nPost = list.reduce((a, po) => a + (po.platforms || []).filter((x) => !x.failed).length, 0);
+        box.appendChild(h('div', 'ads-q', 'Posted from the dashboard'));
+        box.appendChild(h('div', 'ads-sum', nVid + (nVid === 1 ? ' video' : ' videos') + ' \u00B7 ' + nPost + (nPost === 1 ? ' post' : ' posts')));
         const rows = {};
         list.forEach((po, n) => {
           const row = h('div', 'ads-post'); row.style.animationDelay = (n * 60) + 'ms';
           const img = h('div', 'ads-post-img' + (po.kind === 'video' ? ' vid' : '')), body = h('div', 'ads-post-body');
-          body.appendChild(h('div', 'ads-post-title', po.title || (po.kind === 'video' ? 'Video' : 'Poster')));
+          const okN = (po.platforms || []).filter((x) => !x.failed).length;
+          const tt = h('div', 'ads-post-title'); tt.appendChild(h('span', 'ads-post-n', String(n + 1))); tt.appendChild(document.createTextNode(po.title || (po.kind === 'video' ? 'Video' : 'Poster'))); body.appendChild(tt);
+          body.appendChild(h('div', 'ads-post-meta', (po.kind === 'video' ? 'Video' : 'Poster') + ' \u00B7 on ' + okN + ' of 5 platforms'));
           const cap = h('div', 'ads-post-cap'); body.appendChild(cap);
           const chips = h('div', 'ads-post-chips');
           (po.platforms || []).forEach((x) => {
