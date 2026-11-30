@@ -1254,6 +1254,10 @@ PcApply(cmd, recv) {
         }
         if (o.es != "0")
             PcMuteOn()                            ; 5) everything else: sound to 0
+        else
+            PcMuteOff()                           ; "do not touch the sound": a mute left over from an earlier EMERGENCY is given back, the sound stays as it is
+        if (o.ef != "0")
+            PcEmFanStart()                        ; 6) the whole procedure is done: for 10 s the fan settings are sent again every second
         PcShow(head, "EMERGENCY:  " . (o.ek = "0" ? "" : "black screen  /  ") . (o.es = "0" ? "" : "sound 0  /  ") . (o.ef = "0" ? "" : "fan speed 0  /  ") . (ec < 100 ? "CPU " . ec . "%  /  " : "") . (o.eg = "1" ? "GPU lowest" : ""), "8B1A1A")
         return
     }
@@ -1421,6 +1425,7 @@ PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
         }
         botWait := 1
     }
+    SetTimer, PcEmFan, Off
     Process, Priority, , Realtime
     if (ef) {                                     ; 1) fan speed 0 (the fans still start by themselves when it gets hot)
         PcSetMode(2)                              ; ASUS "Silent" mode first: the firmware itself then runs cooler and quieter and keeps lower power limits, so the fans have less reason to wake up
@@ -1452,9 +1457,31 @@ PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
         PcMonDimAll()                             ; 4) every screen to its lowest brightness (a dark screen already looks switched off)
 }
 
+; EMERGENCY fans: once everything else is done, the fan settings are sent AGAIN once a second for 10 seconds (the laptop's fan controller likes to take them back).
+; "fans off" and "fan speed 0" are the same fan curve in the ASUS interface, so this sends the lowest one (speed 0) together with the Silent mode.
+PcEmFanStart() {
+    global pcEmFanN
+    pcEmFanN := 0
+    SetTimer, PcEmFan, 1000, 3
+}
+PcEmFanTick() {
+    global pcEm, pcFanMan, pcEmFanN
+    Critical                                      ; a tick is short and must never be cut in half by SAFE
+    if (!pcEm || !pcFanMan || pcEmFanN >= 10) {   ; SAFE, or you took the fans over by hand: stop
+        SetTimer, PcEmFan, Off
+        return
+    }
+    pcEmFanN += 1
+    if (PcGetMode() != 2)
+        PcSetMode(2)
+    PcFanSpeed(0)
+    if (pcEmFanN >= 10)
+        SetTimer, PcEmFan, Off
+}
+
 ; runs in the background after EMERGENCY while the Fisch bot finishes its catch: when the bot has closed (or after 60 s) the cover, the CPU limit and the GPU lock go on
 PcEmWaitTick() {
-    global pcEmAt, pcEmEk, pcEmEc, pcEmEg, pcCapOn, pcCap, pcEm
+    global pcEmAt, pcEmEk, pcEmEc, pcEmEg, pcCapOn, pcCap, pcEm, pcFanMan
     if (!pcEm) {
         SetTimer, PcEmWait, Off
         return
@@ -1473,6 +1500,8 @@ PcEmWaitTick() {
     if (pcEmEg)
         PcGpuLock(1)
     Process, Priority, , High
+    if (pcFanMan)
+        PcEmFanStart()                            ; the cover, CPU limit and GPU lock are on now: another 10 s of fan pings
 }
 
 ; ---------- black overlay on every screen + hidden mouse cursor (same as BLACK_F2.ahk) ----------
@@ -2083,6 +2112,7 @@ PcSafeTwice() {
 PcFlagsNormal() {
     global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcGpu, pcLimSince, pcFanMan
     SetTimer, PcEmWait, Off                       ; an EMERGENCY that was still waiting for the Fisch bot is cancelled
+    SetTimer, PcEmFan, Off                        ; and so are its fan pings
     pcFanMan := 0
     pcGpu := 0
     pcCapOn := 0
@@ -2364,6 +2394,10 @@ return
 
 PcEmWait:
 PcEmWaitTick()
+return
+
+PcEmFan:
+PcEmFanTick()
 return
 
 PcMonTimer:
