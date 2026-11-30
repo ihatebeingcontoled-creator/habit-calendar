@@ -1274,7 +1274,14 @@ PcApply(cmd, recv) {
                 info .= "   [screen " . mo.i . ": " . kd . ", " . mo.w . "x" . mo.h . "]"
             }
         }
-        PcShow(head, "Windows reports " . mcAll . " screen(s) (" . mcDesk . " on the desktop)" . info . (pcMonBusy ? "   (a brightness change was still running)" : ""), "1F3A5F")
+        rep := PcHttp("tele=" . PcTele() . Chr(10))        ; send the new list to the site right now and see whether it arrived
+        if (rep = "")
+            rpt := "Reported back to the phone page: NO - the site did not answer, the new list was NOT sent"
+        else if (InStr(rep, "viewer=1"))
+            rpt := "Reported back to the phone page: YES - list sent (" . (IsObject(pcMons) ? pcMons.MaxIndex() : 0) . " screens), the phone page is open"
+        else
+            rpt := "Reported back to the site: YES, but the phone page does not look open right now"
+        PcShow(head . "   |   " . rpt, "Windows reports " . mcAll . " screen(s) (" . mcDesk . " on the desktop)" . info . (pcMonBusy ? "   (a brightness change was still running)" : ""), "1F3A5F")
         return
     }
     todo := ""
