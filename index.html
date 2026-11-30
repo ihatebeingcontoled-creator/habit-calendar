@@ -13676,6 +13676,27 @@ const PIP_MAX = 3;
       }
 
       /* ---------- calendar painting ---------- */
+      /* same title on the same day = ONE video: the posts are merged into one packet (platforms joined; a posted one beats a draft, a draft beats a failure) */
+      const DASHC = { facebook: '#3987e5', instagram: '#d95926', tiktok: '#199e70', x: '#d55181', youtube: '#0ca30c' };   // the dashboard's platform colours
+      function groupPosts(list) {
+        const g = new Map();
+        (list || []).forEach((po) => {
+          const id = (po.kind || '') + '|' + (String(po.title || '').trim().toLowerCase().replace(/\s+/g, ' ') || po.key);
+          let o = g.get(id);
+          if (!o) { o = { key: po.key, keys: [], kind: po.kind, title: po.title, date: po.date, platforms: [] }; g.set(id, o); }
+          o.keys.push(po.key);
+          (po.platforms || []).forEach((x) => {
+            if (!PLAT[x.p]) return;
+            const rank = (y) => (y.failed ? 2 : (y.draft ? 1 : 0)), i = o.platforms.findIndex((y) => y.p === x.p);
+            if (i < 0) o.platforms.push(x); else if (rank(x) < rank(o.platforms[i])) o.platforms[i] = x;
+          });
+        });
+        return [...g.values()].map((o) => { o.platforms.sort((a, b) => Object.keys(PLAT).indexOf(a.p) - Object.keys(PLAT).indexOf(b.p)); return o; });
+      }
+      function dayCount(k, e) {                  // videos (not posts) that really went out that day
+        const n = groupPosts(posts[k]).filter((o) => o.kind === e.kind && o.platforms.some((x) => !x.failed)).length;
+        return n || e.count;
+      }
       function decorate(cell, d) {
         cell.classList.remove('ads-none', 'ads-poster', 'ads-video', 'ads-future');
         cell.querySelectorAll('.ads-label, .ads-dots, .ads-fail').forEach((n) => n.remove());
@@ -13684,7 +13705,7 @@ const PIP_MAX = 3;
         if (e && KINDS[e.kind]) {
           cell.classList.add('ads-' + e.kind);
           const l = h('div', 'ads-label');
-          l.appendChild(h('b', null, e.count + '\u00D7'));
+          l.appendChild(h('b', null, dayCount(k, e) + '\u00D7'));
           l.appendChild(h('span', null, KINDS[e.kind].label));
           cell.appendChild(l);
         } else cell.classList.add(k > todayKey() ? 'ads-future' : 'ads-none');
@@ -13739,7 +13760,7 @@ const PIP_MAX = 3;
         let n = 0, p = 0, v = 0;
         Object.keys(days).forEach((k) => {
           if (k.indexOf(prefix) !== 0) return;
-          n++; if (days[k].kind === 'poster') p += days[k].count; else if (days[k].kind === 'video') v += days[k].count;
+          n++; const c = dayCount(k, days[k]); if (days[k].kind === 'poster') p += c; else if (days[k].kind === 'video') v += c;
         });
         const q = (k) => box.querySelector('[data-k="' + k + '"]');
         q('days').textContent = n; q('poster').textContent = p; q('video').textContent = v;
@@ -13809,16 +13830,16 @@ const PIP_MAX = 3;
 
       /* ---------- day sheet: the ads posted from the dashboard that day ---------- */
       function appendPosts(s, k) {
-        const list = posts[k]; if (!list || !list.length) return;
+        const list = groupPosts(posts[k]); if (!list.length) return;
         const box = h('div', 'ads-posts');
-        const nVid = list.filter((po) => (po.platforms || []).some((x) => !x.failed)).length, nPost = list.reduce((a, po) => a + (po.platforms || []).filter((x) => !x.failed).length, 0);
+        const nVid = list.filter((po) => po.platforms.some((x) => !x.failed)).length, nPost = list.reduce((a, po) => a + po.platforms.filter((x) => !x.failed).length, 0);
         box.appendChild(h('div', 'ads-q', 'Posted from the dashboard'));
         box.appendChild(h('div', 'ads-sum', nVid + (nVid === 1 ? ' video' : ' videos') + ' \u00B7 ' + nPost + (nPost === 1 ? ' post' : ' posts')));
         const rows = {};
         list.forEach((po, n) => {
-          const row = h('div', 'ads-post'); row.style.animationDelay = (n * 60) + 'ms';
+          const row = h('div', 'ads-post'); row.style.borderLeft = '4px solid #ff7a1a'; row.style.animationDelay = (n * 60) + 'ms';
           const img = h('div', 'ads-post-img' + (po.kind === 'video' ? ' vid' : '')), body = h('div', 'ads-post-body');
-          const okN = (po.platforms || []).filter((x) => !x.failed).length;
+          const okN = po.platforms.filter((x) => !x.failed).length;
           const tt = h('div', 'ads-post-title'); tt.appendChild(h('span', 'ads-post-n', String(n + 1))); tt.appendChild(document.createTextNode(po.title || (po.kind === 'video' ? 'Video' : 'Poster'))); body.appendChild(tt);
           body.appendChild(h('div', 'ads-post-meta', (po.kind === 'video' ? 'Video' : 'Poster') + ' \u00B7 on ' + okN + ' of 5 platforms'));
           const cap = h('div', 'ads-post-cap'); body.appendChild(cap);
@@ -13828,7 +13849,7 @@ const PIP_MAX = 3;
             const c = h(x.url ? 'a' : 'span', 'ads-pchip' + (x.failed ? ' fail' : (x.draft ? ' draft' : '')));
             if (x.url) { c.href = x.url; c.target = '_blank'; c.rel = 'noopener'; }          // posted: the post itself · failed: the exact page about the problem
             if (x.failed && x.note) c.title = x.note;
-            c.style.setProperty('--c', pi[1]); c.appendChild(h('i')); c.appendChild(document.createTextNode(pi[0] + (x.failed ? ' \u00B7 failed' + (x.url ? ' \u2197' : '') : (x.draft ? ' \u00B7 draft' : ''))));
+            c.style.setProperty('--c', DASHC[x.p] || pi[1]); c.appendChild(h('i')); c.appendChild(document.createTextNode(pi[0] + (x.failed ? ' \u00B7 failed' + (x.url ? ' \u2197' : '') : (x.draft ? ' \u00B7 draft' : ''))));
             chips.appendChild(c);
           });
           body.appendChild(chips);
@@ -13840,19 +13861,19 @@ const PIP_MAX = 3;
             if (!armed) { armed = setTimeout(() => { armed = 0; del.classList.remove('armed'); del.textContent = '\u00D7'; }, 3000); del.classList.add('armed'); del.textContent = 'Tap again'; return; }
             clearTimeout(armed); removePost(po, row, box);
           };
-          row.append(img, body, del); box.appendChild(row); rows[po.key] = { img, cap };
+          row.append(img, body, del); box.appendChild(row); po.keys.forEach((kk) => { rows[kk] = { img, cap }; });
         });
         s.appendChild(box);
         fetch(API + '?resource=posts&date=' + k, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('status ' + r.status)))).then((j) => {
-          (j.posts || []).forEach((po) => { const r = rows[po.key]; if (!r) return; if (po.thumb) r.img.style.backgroundImage = 'url("' + po.thumb + '")'; if (po.caption) r.cap.textContent = po.caption; });
+          (j.posts || []).forEach((po) => { const r = rows[po.key]; if (!r) return; if (po.thumb && !r.img.style.backgroundImage) r.img.style.backgroundImage = 'url("' + po.thumb + '")'; if (po.caption && !r.cap.textContent) r.cap.textContent = po.caption; });
         }).catch(() => {});
       }
       function removePost(po, row, box) {
         row.remove(); if (!box.querySelector('.ads-post')) box.remove();
-        const day = po.date, before = posts[day];
-        posts[day] = (posts[day] || []).filter((z) => z.key !== po.key); if (!posts[day].length) delete posts[day];
+        const day = po.date, before = posts[day], ks = new Set(po.keys || [po.key]);
+        posts[day] = (posts[day] || []).filter((z) => !ks.has(z.key)); if (!posts[day].length) delete posts[day];
         persistPosts(); paintAll(); renderSummary();
-        fetch(API + '?resource=posts&key=' + encodeURIComponent(po.key), { method: 'DELETE' }).then((r) => { if (!r.ok) throw new Error('remove'); }).catch(() => {
+        Promise.all([...ks].map((kk) => fetch(API + '?resource=posts&key=' + encodeURIComponent(kk), { method: 'DELETE' }).then((r) => { if (!r.ok) throw new Error('remove'); }))).catch(() => {
           if (before) posts[day] = before; persistPosts(); paintAll(); renderSummary(); toast("Couldn't remove \u2014 check your connection");
         });
       }
