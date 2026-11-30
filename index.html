@@ -16074,7 +16074,7 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     var rg = row.querySelector('input[type=range]'), sw = row.querySelector('input[type=checkbox]');
     row.querySelector('.pcr-mon-name b').textContent = 'Screen ' + m.i + ' \u00b7 ' + (m.k === 'l' ? 'laptop screen' : m.k === 'x' ? 'external monitor' : 'screen');
     row.querySelector('.pcr-mon-name span').textContent = m.w + '\u00d7' + m.h + (m.p ? ' \u00b7 main screen' : '');
-    setText(row.querySelector('.pcr-mon-val'), can ? (v <= 0 ? 'BLACK' : v + '%') : '\u2013'); row.querySelector('.pcr-bscale').classList.toggle('on', can && v <= 0); (function (tk) { tk.classList.toggle('on', can && v <= 0); tk.classList.toggle('hz', v <= 1); tk.classList.toggle('hl', v >= LOW - 2 && v <= LOW + 2); })(row.querySelector('.pcr-track'));
+    setText(row.querySelector('.pcr-mon-val'), can ? (v <= 0 ? 'BLACK' : Math.max(0, Math.round((v - LOW) / (100 - LOW) * 100)) + '%') : '\u2013'); row.querySelector('.pcr-bscale').classList.toggle('on', can && v <= 0); (function (tk) { tk.classList.toggle('on', can && v <= 0); tk.classList.toggle('hz', v <= 1); tk.classList.toggle('hl', v >= LOW - 2 && v <= LOW + 2); })(row.querySelector('.pcr-track'));
     rg.disabled = !can; sw.disabled = !can;
     if (can) { setRange(rg, v, 0, 100); sw.checked = v <= 0; }
     var cm = monCur(m.i), hasCt = !!(cm && cm.k === 'x' && cm.ct >= 0), ckey = 'ct' + m.i, cv = draft[ckey];
