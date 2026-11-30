@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 50 };</script>
+<script>/* GLOBAL VERSION COUNTER: each file has its own number (this file = index). The corner label shows index + sw.js + server added together. Bump ONLY the number of the file you changed. */ window.__V = { index: 51 };</script>
 <script>/* no browser right-click menu anywhere on the site (our own right-click editor / paste popups still work) */ window.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);</script>
   <meta charset="UTF-8" />
   <meta name="viewport" id="viewportMetaTag" content="width=device-width, initial-scale=1.0" />
@@ -17316,6 +17316,30 @@ window.__pcd={opened:function(){layout()},closed:reset,connect:connect,dev:dev,s
   if (fab) fab.addEventListener('click', open);
   syncFab();
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen) close(); });
+})();
+</script>
+<script>
+/* Always the newest page: if the page that opened is older than the one on the site (the saved copy kept by the service worker), forget the saved copies and reload once. Runs at start and whenever you come back to the tab. */
+(function () {
+  var busy = false;
+  function check() {
+    if (busy || !navigator.onLine) return; busy = true;
+    fetch('/?chk=' + Date.now(), { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) {
+        var m = /window\.__V\s*=\s*\{\s*index:\s*(\d+)/.exec(t || ''), remote = m ? +m[1] : 0, local = (window.__V && window.__V.index) || 0;
+        if (!remote || remote <= local) return;
+        var flag = 'freshTry' + remote; try { if (sessionStorage.getItem(flag)) return; sessionStorage.setItem(flag, '1'); } catch (e) {}
+        var jobs = [];
+        try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.update ? x.update().catch(function () {}) : 0; })); })); } catch (e) {}
+        try { if (window.caches && caches.keys) jobs.push(caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); })); } catch (e) {}
+        Promise.all(jobs).catch(function () {}).then(function () { location.replace(location.pathname + '?fresh=' + Date.now() + location.hash); });
+      })
+      .catch(function () {})
+      .then(function () { busy = false; });
+  }
+  setTimeout(check, 800);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
 })();
 </script>
 </body>
