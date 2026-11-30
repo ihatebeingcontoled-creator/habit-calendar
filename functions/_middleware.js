@@ -3099,6 +3099,9 @@ const TOOLS = [
   { name: 'set_timer', description: 'Sets a timer: after the given number of minutes the owner\'s phone gets a notification. It is saved as a calendar event named "Timer: <label>" and is accurate to about a minute.', inputSchema: { type: 'object', properties: { minutes: { type: 'integer', description: '1 to 1440' }, label: { type: 'string', description: 'What the timer is for' } }, required: ['minutes'] } },
   { name: 'list_birthdays', description: 'Lists the saved birthdays.', inputSchema: { type: 'object', properties: {} } },
   { name: 'add_birthday', description: 'Adds a birthday.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, month: { type: 'integer', description: '1-12' }, day: { type: 'integer', description: '1-31' }, year: { type: 'integer', description: 'Birth year (optional)' }, repeat_yearly: { type: 'boolean', description: 'Default true' } }, required: ['name', 'month', 'day'] } },
+  { name: 'list_holidays', description: 'Lists the saved holidays (they notify at 00:00).', inputSchema: { type: 'object', properties: {} } },
+  { name: 'add_holidays', description: 'Adds many holidays at once (max 200). Skips ones that already exist (same name, month, day). A holiday that repeats every year needs no year; a one-off needs year and repeat_yearly false.', inputSchema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, month: { type: 'integer' }, day: { type: 'integer' }, year: { type: 'integer' }, repeat_yearly: { type: 'boolean', description: 'Default true' } }, required: ['name', 'month', 'day'] } } }, required: ['items'] } },
+  { name: 'delete_holiday', description: 'Deletes a holiday by id (get ids from list_holidays).', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'delete_birthday', description: 'Deletes a birthday by id (get ids from list_birthdays).', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'get_ads', description: 'Reads the Ads calendar (what kind of ad was done on each date: poster or video, and how many).', inputSchema: { type: 'object', properties: { from_date: { type: 'string' }, to_date: { type: 'string' } }, required: ['from_date'] } },
   { name: 'set_ads_day', description: 'Sets what ad was done on a date. kind is poster, video, or none (none clears the day).', inputSchema: { type: 'object', properties: { date: { type: 'string', description: 'YYYY-MM-DD (default today)' }, kind: { type: 'string', enum: ['poster', 'video', 'none'] }, count: { type: 'integer', description: 'Default 1' } }, required: ['kind'] } },
@@ -3439,6 +3442,34 @@ async function callToolInner(name, a, env) {
     await db.prepare('DELETE FROM habit_birthdays WHERE id = ?').bind(row.id).run();
     return say({ deleted: true, was: row });
   }
+  if (name === 'list_holidays' || name === 'add_holidays' || name === 'delete_holiday') {
+    await db.prepare('CREATE TABLE IF NOT EXISTS habit_holidays (id TEXT PRIMARY KEY, name TEXT NOT NULL, month INTEGER NOT NULL, day INTEGER NOT NULL, year INTEGER, repeatYearly INTEGER DEFAULT 1)').run();
+    if (name === 'list_holidays') {
+      const { results } = await db.prepare('SELECT id, name, month, day, year, repeatYearly FROM habit_holidays ORDER BY month ASC, day ASC').all();
+      return say(results.length ? results.map((h) => ({ id: h.id, name: h.name, month: h.month, day: h.day, year: h.year, repeats_yearly: !!h.repeatYearly })) : 'No holidays saved.');
+    }
+    if (name === 'delete_holiday') {
+      const row = await db.prepare('SELECT id, name, month, day FROM habit_holidays WHERE id = ?').bind(String(a.id || '')).first();
+      if (!row) return say('No holiday with that id.', true);
+      await db.prepare('DELETE FROM habit_holidays WHERE id = ?').bind(row.id).run();
+      return say({ deleted: true, was: row });
+    }
+    const items = Array.isArray(a.items) ? a.items.slice(0, 200) : [];
+    if (!items.length) return say('items must be a list of {name, month, day}.', true);
+    const { results: have } = await db.prepare('SELECT name, month, day FROM habit_holidays').all();
+    const seen = new Set(have.map((h) => h.name + '|' + h.month + '|' + h.day));
+    const stmts = []; let skipped = 0;
+    for (const it of items) {
+      const nm = String(it.name || '').trim().slice(0, 120), mo = parseInt(it.month, 10), dy = parseInt(it.day, 10);
+      if (!nm || !(mo >= 1 && mo <= 12) || !(dy >= 1 && dy <= 31)) { skipped++; continue; }
+      const key = nm + '|' + mo + '|' + dy;
+      if (seen.has(key)) { skipped++; continue; }
+      seen.add(key);
+      stmts.push(db.prepare('INSERT INTO habit_holidays (id, name, month, day, year, repeatYearly) VALUES (?,?,?,?,?,?)').bind(crypto.randomUUID(), nm, mo, dy, parseInt(it.year, 10) || null, it.repeat_yearly === false ? 0 : 1));
+    }
+    if (stmts.length) await db.batch(stmts);
+    return say({ done: true, added: stmts.length, skipped });
+  }
   if (name === 'get_ads') {
     const from = needDate(a.from_date), to = needDate(a.to_date || a.from_date); if (!from || !to) return say('Dates must look like 2026-11-20.', true);
     await ensureAds(db);
@@ -3548,7 +3579,7 @@ async function onRequest({ request, env }) {
 })();
 
 // version counter of THIS file (added into the number shown in the page corner; bump it only when this file changes)
-const FILE_VERSION = 15;
+const FILE_VERSION = 16;
 const M_version = { onRequest: () => new Response(JSON.stringify({ v: FILE_VERSION }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) };
 
 // ================================ ROUTER ================================
