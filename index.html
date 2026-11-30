@@ -15611,6 +15611,72 @@ body.night-mode .pcr-sw i { background: #3a3a3c; }
 .pcr-fab:active { transform: scale(.92); }
 .pcr-fab span { font-size: 22px; line-height: 1; } .pcr-fab b { font-size: 10.5px; font-weight: 900; letter-spacing: .6px; }
 body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e); }
+/* ===== Black mode, per-screen brightness, SAFE steps, auto-SAFE countdown, animations ===== */
+.pcr-flag.dark { background: #16161a; color: #e5e5ea; } body.night-mode .pcr-flag.dark { background: #2c2c2e; color: #f5f5f5; }
+.pcr-flag.show { animation: pcrDrop .38s cubic-bezier(.2,.9,.3,1.15) backwards; }
+@keyframes pcrDrop { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes pcrIn { from { opacity: 0; transform: translateY(18px) scale(.985); } to { opacity: 1; transform: none; } }
+.pcr-ov:not([hidden]) .pcr-scroll > .pcr-card { animation: pcrIn .55s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--n, 0) * 70ms); }
+.pcr-scroll > .pcr-card:nth-child(1) { --n: 0; } .pcr-scroll > .pcr-card:nth-child(2) { --n: 1; } .pcr-scroll > .pcr-card:nth-child(3) { --n: 2; }
+.pcr-scroll > .pcr-card:nth-child(4) { --n: 3; } .pcr-scroll > .pcr-card:nth-child(5) { --n: 4; } .pcr-scroll > .pcr-card:nth-child(6) { --n: 5; }
+@keyframes pcrPop { 40% { transform: scale(1.16); } }
+.pcr-pop { animation: pcrPop .35s ease; display: inline-block; }
+@keyframes pcrRing { 0% { box-shadow: 0 6px 18px rgba(220,38,38,.35), 0 0 0 0 rgba(239,68,68,.55); } 100% { box-shadow: 0 6px 18px rgba(220,38,38,.35), 0 0 0 18px rgba(239,68,68,0); } }
+@keyframes pcrGlow { 50% { box-shadow: 0 6px 28px rgba(34,197,94,.8); transform: scale(1.02); } }
+.pcr-ov.em-on .pcr-em { animation: pcrRing 1.3s ease-out infinite; }
+.pcr-ov.alert .pcr-safe { animation: pcrGlow 1.5s ease-in-out infinite; }
+.pcr-sub { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--pcr-mut); }
+.pcr-scroll > .pcr-card { flex-shrink: 0; }
+.pcr-bmcard { position: relative; overflow: hidden; transition: background .6s, color .6s, box-shadow .6s, opacity .2s; }
+.pcr-bmcard.on { background: #050506; color: #f5f5f5; box-shadow: 0 0 0 1px #3a3a3c, 0 12px 34px rgba(0,0,0,.5); }
+.pcr-bmcard.on .pcr-mut, .pcr-bmcard.on .pcr-note, .pcr-bmcard.on .pcr-sub { color: #a1a1a8; }
+.pcr-bmcard.on::after { content: ''; position: absolute; left: 0; right: 0; top: -45%; height: 45%; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(255,255,255,.06), transparent); animation: pcrScan 4.5s linear infinite; }
+@keyframes pcrScan { to { top: 140%; } }
+.pcr-presets { display: grid; grid-template-columns: 1.3fr 1fr; gap: 8px; margin-top: 12px; }
+.pcr-mini { border: 2px solid var(--pcr-line); border-radius: 14px; background: transparent; color: var(--pcr-tx); font: inherit; padding: 10px 8px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: transform .1s, border-color .2s, background .2s; }
+.pcr-mini b { font-size: 14.5px; font-weight: 900; } .pcr-mini small { font-size: 11px; font-weight: 600; color: var(--pcr-mut); }
+.pcr-mini:active { transform: scale(.96); }
+.pcr-mini.dark { background: #111; border-color: #111; color: #fff; } .pcr-mini.dark small { color: #a1a1a8; }
+body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
+.pcr-bmcard.on .pcr-mini { border-color: #3a3a3c; color: #f5f5f5; }
+.pcr-link { border: 0; background: transparent; color: var(--pcr-acc); font: inherit; font-size: 12.5px; font-weight: 800; padding: 4px 0 4px 10px; cursor: pointer; }
+.pcr-monlist { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.pcr-mon { border: 1px solid var(--pcr-line); border-radius: 16px; padding: 12px 12px 4px; transition: border-color .25s, box-shadow .25s; animation: pcrIn .45s cubic-bezier(.2,.8,.2,1) backwards; }
+.pcr-bmcard.on .pcr-mon { border-color: #2c2c2e; }
+.pcr-mon.chg { border-color: #f59e0b; box-shadow: inset 3px 0 0 #f59e0b; }
+.pcr-mon-top { display: flex; align-items: center; gap: 11px; }
+.pcr-mi { flex: none; width: 46px; height: 38px; }
+.pcr-mi .fr { fill: none; stroke: var(--pcr-tx); stroke-width: 3; } .pcr-mi .st { fill: none; stroke: var(--pcr-tx); stroke-width: 3; stroke-linecap: round; }
+.pcr-bmcard.on .pcr-mi .fr, .pcr-bmcard.on .pcr-mi .st { stroke: #f5f5f5; }
+.pcr-mi .gl { fill: #5aa9ff; opacity: var(--lvl, 1); transition: opacity .7s ease, fill .5s; }
+.pcr-mon.cover .pcr-mi .gl { fill: #000; opacity: 1; }
+.pcr-mon.nodim .pcr-mi .gl { fill: #9a9aa1; opacity: .5; }
+.pcr-mon-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pcr-mon-name b { font-size: 14.5px; font-weight: 800; } .pcr-mon-name span { font-size: 12px; font-weight: 600; color: var(--pcr-mut); }
+.pcr-mon-val { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 58px; text-align: right; }
+.pcr-mon .pcr-line { margin-top: 8px; }
+.pcr-mon-note { margin: 0 0 8px; }
+.pcr-lim { display: none; margin-top: 10px; }
+.pcr-lim.show { display: block; animation: pcrDrop .38s ease backwards; }
+.pcr-lim-top { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 800; color: var(--pcr-mut); }
+.pcr-lim-top b { color: var(--pcr-tx); font-variant-numeric: tabular-nums; }
+.pcr-lim-bar { height: 6px; border-radius: 4px; background: var(--pcr-line); overflow: hidden; margin-top: 5px; }
+.pcr-lim-bar i { display: block; height: 100%; width: 100%; border-radius: 4px; background: #22c55e; transition: width 1s linear, background .4s; }
+.pcr-lim.warn .pcr-lim-bar i { background: #f59e0b; } .pcr-lim.crit .pcr-lim-bar i { background: #ef4444; animation: pcrBlink 1s steps(2) infinite; }
+@keyframes pcrBlink { 50% { opacity: .4; } }
+.pcr-steps { display: none; gap: 8px; margin-top: 10px; }
+.pcr-steps.show { display: flex; animation: pcrDrop .38s ease backwards; }
+.pcr-step { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 8px 9px; border-radius: 12px; background: var(--pcr-card); color: var(--pcr-mut); font-size: 12px; font-weight: 800; transition: background .3s, color .3s; }
+.pcr-step span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcr-step i { flex: none; position: relative; width: 18px; height: 18px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; }
+.pcr-step.wait { color: #d97706; } .pcr-step.wait i { border-top-color: transparent; animation: pcrSpin .8s linear infinite; }
+.pcr-step.done { color: #16a34a; background: rgba(34,197,94,.14); }
+.pcr-step.done i { background: #22c55e; border-color: #22c55e; animation: pcrPop .45s ease; }
+.pcr-step.done i::after { content: ''; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.pcr-step.bad { color: #dc2626; background: rgba(239,68,68,.12); }
+@keyframes pcrSpin { to { transform: rotate(360deg); } }
+.pcr-bmcard .pcr-sw i::after { transition: transform .28s cubic-bezier(.3,1.5,.5,1); }
+@media (prefers-reduced-motion: reduce) { .pcr-ov *, .pcr-ov *::after { animation: none !important; transition: none !important; } }
 </style>
 
 <button type="button" class="pcr-fab" id="pcrFab" aria-label="Open PC" hidden><span>&#128421;</span><b>PC</b></button>
@@ -15627,6 +15693,9 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     </div>
     <div class="pcr-flag red" id="pcrFlagEm">Emergency is ON. Press SAFE to undo.</div>
     <div class="pcr-flag amber" id="pcrFlagAd">The PC script is not running as Administrator, so the CPU limit, fans and EMERGENCY can&rsquo;t change anything. Temperature and usage still work.</div>
+    <div class="pcr-flag dark" id="pcrFlagBl">Black mode is ON: every screen is covered and the mouse is hidden. SAFE (or Shift+F8 on the PC) brings everything back.</div>
+    <div class="pcr-lim" id="pcrLim"><div class="pcr-lim-top"><span>Auto-SAFE puts everything back in</span><b id="pcrLimTxt">5:00</b></div><div class="pcr-lim-bar"><i id="pcrLimBar"></i></div></div>
+    <div class="pcr-steps" id="pcrSteps"><div class="pcr-step" id="pcrSt1"><i></i><span>Sent</span></div><div class="pcr-step" id="pcrSt2"><i></i><span>PC got it</span></div><div class="pcr-step" id="pcrSt3"><i></i><span>Done twice</span></div></div>
   </div>
 
   <div class="pcr-scroll" id="pcrScroll">
@@ -15636,6 +15705,18 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
       <div class="pcr-gauge" id="pcrGauge"><i class="tick" id="pcrTick"></i><i class="dot" id="pcrDot" style="left:0%"></i></div>
       <div class="pcr-scale"><span>30&deg;</span><span>50&deg;</span><span>70&deg;</span><span>90&deg;</span></div>
       <svg class="pcr-spark" id="pcrSpark" viewBox="0 0 300 38" preserveAspectRatio="none"><polyline id="pcrSparkLine" points=""/></svg>
+    </div>
+
+    <div class="pcr-card pcr-bmcard" id="pcrCardBm">
+      <div class="pcr-h"><span>Black mode</span><span class="pcr-mut" id="pcrBmNote">off</span></div>
+      <div class="pcr-line" id="pcrRowBm" style="margin-top:10px"><span>Black mode<small class="pcr-sub">covers every screen and hides the mouse. Nothing else changes.</small></span><label class="pcr-sw"><input type="checkbox" id="pcrBm"><i></i></label></div>
+      <div class="pcr-presets">
+        <button type="button" class="pcr-mini dark" id="pcrBmFull"><b>Full black</b><small>black + lowest brightness</small></button>
+        <button type="button" class="pcr-mini" id="pcrBmNorm"><b>All normal</b><small>back to how it was</small></button>
+      </div>
+      <div class="pcr-h" style="margin-top:18px"><span>Brightness of each screen</span><button type="button" class="pcr-link" id="pcrMonScan">Look again</button></div>
+      <div class="pcr-monlist" id="pcrMonList"></div>
+      <div class="pcr-note" id="pcrBmHelp">Switch things here, then press Send actions. SAFE, Shift+F8 on the PC, or the automatic 5-minute safety put the black mode and every changed brightness back to normal.</div>
     </div>
 
     <div class="pcr-card" id="pcrCardCpu">
@@ -15699,7 +15780,7 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 
   var isOpen = false, timer = 0, openedAt = 0, fastUntil = 0;
   var tele = null, st = { teleAge: null, seq: 0, ack: 0, ackMs: 0 };
-  var draft = { co: 0, c: 100, f: 0, t: 70, b: 0, k1: 0, k2: 0, fm: 0, fs: 50 };
+  var draft = { co: 0, c: 100, f: 0, t: 70, b: 0, k1: 0, k2: 0, fm: 0, fs: 50, bm: 0 };
   var emg = { e: 100, g: 0, f: 1, s: 1, k: 1 };         // what EMERGENCY does (kept on this phone)
   try { var sv = JSON.parse(localStorage.getItem('pcrEmg2') || 'null'); if (sv) { emg.e = Math.max(1, Math.min(100, +sv.e || 100)); emg.g = sv.g ? 1 : 0; emg.f = sv.f === 0 ? 0 : 1; emg.s = sv.s === 0 ? 0 : 1; emg.k = sv.k === 0 ? 0 : 1; } } catch (e) {}
   function saveEmg() { try { localStorage.setItem('pcrEmg2', JSON.stringify(emg)); } catch (e) {} }
@@ -15707,6 +15788,10 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
   var holdSeq = 0, holdUntil = 0;         // after a send the screen keeps what you sent until the PC reports it
   var sent = null;                        // the last thing sent: { seq, tap, rtt, at }
   var hist = [];                          // recent temperatures for the little graph
+  var mon = { sig: '', prev: {} };        // the screens list on the phone, and the brightness each screen had before you pressed "lowest"
+  var safeRun = null;                     // the SAFE you pressed: { first: seq, t0, tries, doneAt, fail }
+  var limit = { left: 0, at: 0 };         // seconds until the PC puts everything back by itself (and when we heard it)
+  var uiTick = 0;
 
   function post(api, body, keep) {
     return fetch('/screentime?api=' + api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), keepalive: !!keep, cache: 'no-store' })
@@ -15715,16 +15800,106 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
 
   /* ---------- what the PC currently is (baseline for "what would change") ---------- */
   function base() {
-    return tele ? { co: tele.co ? 1 : 0, c: tele.c, f: tele.f ? 1 : 0, t: tele.th, b: tele.bk ? 1 : 0, fm: tele.fm ? 1 : 0, fs: tele.fm ? tele.fs : 50 } : { co: 0, c: 100, f: 0, t: 70, b: 0, fm: 0, fs: 50 };
+    return tele ? { co: tele.co ? 1 : 0, c: tele.c, f: tele.f ? 1 : 0, t: tele.th, b: tele.bk ? 1 : 0, fm: tele.fm ? 1 : 0, fs: tele.fm ? tele.fs : 50, bm: tele.bl ? 1 : 0 } : { co: 0, c: 100, f: 0, t: 70, b: 0, fm: 0, fs: 50, bm: 0 };
   }
   function changed(k) {
     if (k === 'k1' || k === 'k2') return !!draft[k];
     return !!touched[k] && draft[k] !== base()[k];
   }
   function pending() {
-    var n = 0, ks = ['co', 'c', 'f', 't', 'b', 'k1', 'k2', 'fm', 'fs'];
+    var n = 0, ks = ['co', 'c', 'f', 't', 'b', 'k1', 'k2', 'fm', 'fs', 'bm'];
     for (var i = 0; i < ks.length; i++) if (changed(ks[i])) n++;
-    return n;
+    return n + monPending();
+  }
+
+  /* ---------- the screens (monitors) the PC reports ---------- */
+  function monList() { return tele && tele.mo && tele.mo.length ? tele.mo : []; }
+  function monCur(i) { var l = monList(); for (var k = 0; k < l.length; k++) if (l[k].i === i) return l[k]; return null; }
+  function changedMon(i) { var m = monCur(i); return !!(m && m.k !== '-' && touched['m' + i] && draft['m' + i] !== m.b); }
+  function monPending() { var n = 0; monList().forEach(function (m) { if (changedMon(m.i)) n++; }); return n; }
+  function monChanges() { var p = []; monList().forEach(function (m) { if (changedMon(m.i)) p.push(m.i + '=' + draft['m' + m.i]); }); return p.join(','); }
+  function setText(el, txt) { if (el.textContent === txt) return; el.textContent = txt; el.classList.remove('pcr-pop'); void el.offsetWidth; el.classList.add('pcr-pop'); }
+  function buildRow(m) {
+    var row = document.createElement('div'); row.className = 'pcr-mon';
+    row.innerHTML = '<div class="pcr-mon-top"><svg class="pcr-mi" viewBox="0 0 48 40" aria-hidden="true"><rect class="fr" x="2" y="2" width="44" height="28" rx="4"/><rect class="gl" x="6" y="6" width="36" height="20" rx="2"/><path class="st" d="M16 36h16M24 30v6"/></svg><div class="pcr-mon-name"><b></b><span></span></div><div class="pcr-mon-val">&ndash;</div></div>'
+      + '<div class="pcr-line"><span>Lowest brightness</span><label class="pcr-sw"><input type="checkbox"><i></i></label></div>'
+      + '<input type="range" class="pcr-range" min="0" max="100" step="1" value="100">'
+      + '<div class="pcr-note pcr-mon-note"></div>';
+    var sw = row.querySelector('input[type=checkbox]'), rg = row.querySelector('input[type=range]'), key = 'm' + m.i;
+    sw.addEventListener('change', function () {
+      var cur = monCur(m.i);
+      if (this.checked) { if (draft[key] > 0) mon.prev[m.i] = draft[key]; draft[key] = 0; }
+      else draft[key] = cur && cur.o >= 0 ? cur.o : (mon.prev[m.i] > 0 ? mon.prev[m.i] : 100);
+      touched[key] = true; render();
+    });
+    rg.addEventListener('input', function () { draft[key] = +this.value; touched[key] = true; render(); });
+    return row;
+  }
+  function updateRow(row, m) {
+    var key = 'm' + m.i, can = m.k !== '-', v = draft[key];
+    if (v == null || isNaN(v)) v = m.b >= 0 ? m.b : 100;
+    var rg = row.querySelector('input[type=range]'), sw = row.querySelector('input[type=checkbox]');
+    row.querySelector('.pcr-mon-name b').textContent = 'Screen ' + m.i + ' \u00b7 ' + (m.k === 'l' ? 'laptop screen' : m.k === 'x' ? 'external monitor' : 'screen');
+    row.querySelector('.pcr-mon-name span').textContent = m.w + '\u00d7' + m.h + (m.p ? ' \u00b7 main screen' : '');
+    setText(row.querySelector('.pcr-mon-val'), can ? v + '%' : '\u2013');
+    rg.disabled = !can; sw.disabled = !can;
+    if (can) { setRange(rg, v, 0, 100); sw.checked = v <= 0; }
+    row.style.setProperty('--lvl', can ? Math.max(0.1, v / 100) : 1);
+    row.classList.toggle('chg', changedMon(m.i));
+    row.classList.toggle('cover', !!(tele && tele.bl));
+    row.classList.toggle('nodim', !can);
+    var note = row.querySelector('.pcr-mon-note');
+    var txt = !can ? 'This screen does not answer to brightness changes. For an external monitor switch DDC/CI ON in its own menu, then press Look again. Black mode still covers it.' : (m.o >= 0 ? 'Made darker. It goes back to ' + m.o + '% on SAFE.' : '');
+    if (note.textContent !== txt) note.textContent = txt;
+    note.style.display = txt ? '' : 'none';
+  }
+  function renderBm() {
+    var on = !!(tele && tele.bl);
+    $('pcrCardBm').classList.toggle('on', on);
+    setText($('pcrBmNote'), !tele ? '' : on ? 'ON now' : 'off');
+    $('pcrBm').checked = !!draft.bm;
+    $('pcrRowBm').classList.toggle('chg', changed('bm'));
+    var l = monList(), sig = l.length ? l.map(function (m) { return m.i + m.k; }).join('|') : (tele ? 'none' : 'wait'), box = $('pcrMonList');
+    if (sig !== mon.sig || !box.firstChild) {
+      mon.sig = sig; box.innerHTML = '';
+      if (!l.length) {
+        var e = document.createElement('div'); e.className = 'pcr-note';
+        e.textContent = tele ? 'Looking for the screens\u2026 this takes a few seconds. If none show up, press Look again.' : 'Waiting for the PC\u2026';
+        box.appendChild(e);
+      } else l.forEach(function (m) { box.appendChild(buildRow(m)); });
+    }
+    if (l.length) l.forEach(function (m, k) { if (box.children[k]) updateRow(box.children[k], m); });
+  }
+
+  /* ---------- top part: banners, auto-SAFE countdown, SAFE steps ---------- */
+  function fmtLeft(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  function setStep(id, cls, txt) {
+    var el = $(id), c = 'pcr-step' + (cls ? ' ' + cls : '');
+    if (el.className !== c) el.className = c;
+    var sp = el.querySelector('span'); if (sp.textContent !== txt) sp.textContent = txt;
+  }
+  function renderTop() {
+    var em = !!(tele && tele.em), bl = !!(tele && tele.bl);
+    ov.classList.toggle('em-on', em);
+    ov.classList.toggle('alert', em || bl || !!(tele && tele.lm > 0));
+    $('pcrFlagBl').classList.toggle('show', bl && !em);
+    var left = limit.left > 0 ? limit.left - (Date.now() - limit.at) / 1000 : 0, lim = $('pcrLim'), showLim = !!(tele && left > 0);
+    lim.classList.toggle('show', showLim);
+    if (showLim) {
+      $('pcrLimTxt').textContent = fmtLeft(left);
+      $('pcrLimBar').style.width = Math.max(0, Math.min(100, left / 300 * 100)) + '%';
+      lim.classList.toggle('warn', left < 120 && left >= 60); lim.classList.toggle('crit', left < 60);
+    }
+    if (safeRun && safeRun.doneAt && Date.now() - safeRun.doneAt > 7000) safeRun = null;
+    if (safeRun && !safeRun.doneAt && Date.now() - safeRun.t0 > 45000) safeRun.fail = true;
+    if (safeRun && safeRun.fail && Date.now() - safeRun.t0 > 70000) safeRun = null;
+    $('pcrSteps').classList.toggle('show', !!safeRun);
+    if (safeRun) {
+      var s1 = !!safeRun.first, s2 = s1 && st.ack >= safeRun.first, s3 = !!safeRun.doneAt;
+      setStep('pcrSt1', s1 ? 'done' : 'wait', s1 ? 'Sent' : 'Sending\u2026');
+      setStep('pcrSt2', s2 ? 'done' : !s1 ? '' : safeRun.fail ? 'bad' : 'wait', s2 ? 'PC got it' : safeRun.tries > 1 ? 'Sent again\u2026' : 'PC got it?');
+      setStep('pcrSt3', s3 ? 'done' : !s2 ? '' : safeRun.fail ? 'bad' : 'wait', s3 ? 'Done twice' : 'Running x2\u2026');
+    }
   }
 
   /* ---------- drawing ---------- */
@@ -15736,11 +15911,12 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
   function render() {
     var live = tele && st.teleAge != null && st.teleAge < 5000;
     var fresh = !!live;
-    ['pcrCardTemp', 'pcrCardCpu', 'pcrCardFan', 'pcrCardFi'].forEach(function (id) { $(id).classList.toggle('stale', !!tele && !fresh); });
+    ['pcrCardTemp', 'pcrCardBm', 'pcrCardCpu', 'pcrCardFan', 'pcrCardFi'].forEach(function (id) { $(id).classList.toggle('stale', !!tele && !fresh); });
     var young = Date.now() - openedAt < 12000;       // right after opening the PC may still be in its slow 5 s mode
     if (fresh) setPill('on', 'PC online');
     else if (young) setPill('wait', 'Connecting\u2026');
     else setPill('off', tele ? 'PC not answering' : 'PC offline');
+    if (!fresh && safeRun && !safeRun.doneAt && !safeRun.fail && Date.now() - safeRun.t0 < 45000) setPill('wait', 'SAFE is running\u2026');
 
     // temperature
     var t = tele && tele.t > 0 ? tele.t : null;
@@ -15806,6 +15982,7 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     $('pcrFlagEm').textContent = 'Emergency is ON: ' + [emg.k ? 'black screen' : '', emg.s ? 'sound 0' : '', emg.f ? 'fan speed 0' : '', (tele && tele.co && tele.c < 100) ? 'CPU ' + tele.c + '%' : '', emg.g ? 'GPU lowest' : ''].filter(Boolean).join(' · ') + '. Press SAFE to undo.';
     $('pcrFlagAd').classList.toggle('show', !!(tele && tele.ad === 0));
 
+    renderBm(); renderTop();
     var n = pending();
     $('pcrGo').disabled = n === 0;
     $('pcrGo').textContent = n ? 'Send actions (' + n + ')' : 'Send actions';
@@ -15820,9 +15997,11 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     if (st.ack >= sent.seq && sent.seq) {
       var tot = Math.round(sent.rtt / 2 + (st.ackMs || 0));
       s += ' · <span class="ok">PC got it +' + (st.ackMs || 0) + ' ms</span> (≈ ' + tot + ' total)';
-    } else if (Date.now() - sent.at > 8000) {
+    } else if (Date.now() - sent.at > (sent.safe ? 20000 : 8000)) {
       s += ' · <span class="bad">PC has not confirmed – is the PC script running?</span>';
     } else s += ' · waiting for the PC…';
+    if (sent.safe && safeRun && !safeRun.doneAt && st.ack >= sent.seq && sent.seq) s += ' &middot; SAFE is running (twice)&hellip;';
+    if (sent.offline && !(st.ack >= sent.seq && sent.seq)) s += ' &middot; the PC looked offline, so the command is thrown away after 90 s';
     el.innerHTML = s;
   }
 
@@ -15830,7 +16009,10 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
   function onState(s) {
     st = s; tele = s.tele;
     if (tele && s.teleAge != null && s.teleAge < 5000 && tele.t > 0) { hist.push(tele.t); if (hist.length > 60) hist.shift(); }
+    limit.left = tele && tele.lm > 0 ? tele.lm : 0; limit.at = Date.now() - (s.teleAge || 0);
+    if (safeRun && !safeRun.doneAt && safeRun.first && tele && tele.sd >= safeRun.first) safeRun.doneAt = Date.now();
     var holding = holdSeq && Date.now() < holdUntil && !(tele && tele.sq >= holdSeq);
+    if (safeRun && !safeRun.doneAt && !safeRun.fail && Date.now() - safeRun.t0 < 25000) holding = true;     // after SAFE the screen keeps showing "normal" until the PC says both passes are done
     if (!holding) holdSeq = 0;
     if (tele && !holding) {                       // follow the PC for everything you are not editing
       if (!touched.co) draft.co = tele.co ? 1 : 0;
@@ -15840,6 +16022,8 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
       if (!touched.fs) draft.fs = tele.fm ? tele.fs : 50;
       if (!touched.t) draft.t = tele.th;
       if (!touched.b) draft.b = tele.bk ? 1 : 0;
+      if (!touched.bm) draft.bm = tele.bl ? 1 : 0;
+      monList().forEach(function (m) { if (!touched['m' + m.i] && m.b >= 0) draft['m' + m.i] = m.b; });
     }
     render(); renderLog();
   }
@@ -15852,16 +16036,17 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
   }
 
   function send(cmd) {
-    var me = { seq: 0, tap: performance.now(), rtt: null, at: Date.now() };
+    var me = { seq: 0, tap: performance.now(), rtt: null, at: Date.now(), safe: cmd.a === 'safe', offline: !(tele && st.teleAge != null && st.teleAge < 5000) };
     sent = me;
     holdSeq = 1e12; holdUntil = Date.now() + 6000;      // keep the screen as you set it until the PC reports back
     fastUntil = Date.now() + 8000;
     renderLog();
-    post('pccmd', cmd, true).then(function (r) {
+    return post('pccmd', cmd, true).then(function (r) {
       me.seq = r.seq; me.rtt = Math.round(performance.now() - me.tap);
       if (holdSeq === 1e12) holdSeq = r.seq;
       renderLog(); poll();
-    }).catch(function () { me.fail = true; holdSeq = 0; renderLog(); });
+      return r.seq;
+    }).catch(function () { me.fail = true; holdSeq = 0; renderLog(); return 0; });
   }
 
   /* ---------- actions ---------- */
@@ -15869,12 +16054,32 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     if (!pending()) return;
     var keys = []; if (draft.k1) keys.push('F1'); if (draft.k2) keys.push('F2');
     var wantB = changed('b') ? draft.b : -1;
-    var cmd = { a: 'apply', co: draft.co ? 1 : 0, c: draft.c, f: draft.f ? 1 : 0, t: draft.t, b: wantB, k: keys, fm: draft.fm ? 1 : 0, fs: draft.fs };
+    var cmd = { a: 'apply', co: draft.co ? 1 : 0, c: draft.c, f: draft.f ? 1 : 0, t: draft.t, b: wantB, k: keys, fm: draft.fm ? 1 : 0, fs: draft.fs, bm: changed('bm') ? draft.bm : -1, mb: monChanges() };
     touched = {}; draft.k1 = 0; draft.k2 = 0;
     send(cmd); render();
   }
-  function doEmergency() { draft.co = emg.e < 100 ? 1 : 0; draft.c = emg.e; draft.f = 0; draft.fm = emg.f ? 1 : 0; draft.fs = 0; draft.t = 65; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'emergency', e: emg.e, eg: emg.g, ef: emg.f, es: emg.s, ek: emg.k }); render(); }
-  function doSafe() { draft.co = 0; draft.c = 100; draft.f = 0; draft.fm = 0; draft.fs = 50; draft.t = 70; touched = {}; draft.k1 = 0; draft.k2 = 0; send({ a: 'safe' }); render(); }
+  function doEmergency() {
+    draft.co = emg.e < 100 ? 1 : 0; draft.c = emg.e; draft.f = 0; draft.fm = emg.f ? 1 : 0; draft.fs = 0; draft.t = 65;
+    if (emg.k) { draft.bm = 1; monList().forEach(function (m) { if (m.k !== '-') draft['m' + m.i] = 0; }); }
+    touched = {}; draft.k1 = 0; draft.k2 = 0;
+    send({ a: 'emergency', e: emg.e, eg: emg.g, ef: emg.f, es: emg.s, ek: emg.k }); render();
+  }
+  // SAFE: the PC runs it twice by itself; if the PC does not answer within a few seconds the phone sends it again (3 tries at most)
+  function doSafe() {
+    draft.co = 0; draft.c = 100; draft.f = 0; draft.fm = 0; draft.fs = 50; draft.t = 70; draft.bm = 0;
+    monList().forEach(function (m) { if (m.o >= 0) draft['m' + m.i] = m.o; });
+    touched = {}; draft.k1 = 0; draft.k2 = 0;
+    var run = safeRun = { first: 0, t0: Date.now(), tries: 1, doneAt: 0, fail: false };
+    var go = function () {
+      send({ a: 'safe' }).then(function (seq) { if (seq && !run.first) run.first = seq; });
+      setTimeout(function () {
+        if (safeRun !== run || run.doneAt || run.tries >= 3) return;
+        if (run.first && st.ack >= run.first) return;        // the PC has it: no need to send again
+        run.tries++; go();
+      }, run.tries === 1 ? 3200 : 4500);
+    };
+    go(); render();
+  }
 
   // act the moment a finger touches (a click only fires after the finger lifts); the click is a fallback for keyboards
   function press(el, fn) {
@@ -15902,6 +16107,18 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
   $('pcrB').addEventListener('change', function () { draft.b = this.checked ? 1 : 0; touched.b = true; render(); });
   $('pcrK1').addEventListener('click', function () { draft.k1 = draft.k1 ? 0 : 1; render(); });
   $('pcrK2').addEventListener('click', function () { draft.k2 = draft.k2 ? 0 : 1; render(); });
+  $('pcrBm').addEventListener('change', function () { draft.bm = this.checked ? 1 : 0; touched.bm = true; render(); });
+  $('pcrBmFull').addEventListener('click', function () {      // black mode ON + every screen that can be dimmed to its lowest (staged: press Send actions)
+    draft.bm = 1; touched.bm = true;
+    monList().forEach(function (m) { if (m.k !== '-') { if (draft['m' + m.i] > 0) mon.prev[m.i] = draft['m' + m.i]; draft['m' + m.i] = 0; touched['m' + m.i] = true; } });
+    render();
+  });
+  $('pcrBmNorm').addEventListener('click', function () {      // black mode OFF + every darkened screen back to what it was
+    draft.bm = 0; touched.bm = true;
+    monList().forEach(function (m) { if (m.k !== '-' && m.o >= 0) { draft['m' + m.i] = m.o; touched['m' + m.i] = true; } });
+    render();
+  });
+  $('pcrMonScan').addEventListener('click', function () { mon.sig = ''; send({ a: 'scan' }); });
 
   /* ---------- open / close ---------- */
   function open() {
@@ -15909,8 +16126,9 @@ body.night-mode .pcr-fab { background: linear-gradient(180deg, #3a3a3f, #1c1c1e)
     isOpen = true; openedAt = Date.now(); ov.hidden = false;
     $('pcrScroll').scrollTop = 0;
     syncFab(); render(); renderLog(); poll();
+    clearInterval(uiTick); uiTick = setInterval(renderTop, 500);
   }
-  function close() { isOpen = false; ov.hidden = true; clearTimeout(timer); syncFab(); }
+  function close() { isOpen = false; ov.hidden = true; clearTimeout(timer); clearInterval(uiTick); syncFab(); }
   rowBtn.addEventListener('click', open);
 
   // the round PC button: shown only on the Month screen (the Month tab is the highlighted one), hidden while the PC screen is open
