@@ -3006,6 +3006,7 @@ async function insertEvent(db, { date, start, dur, title, color, description, no
 }
 
 const TOOLS = [
+  { name: 'send_notification', description: 'Sends a phone notification RIGHT NOW to every subscribed phone, exactly like Settings -> Force Send (subject + text). Nothing is added to the calendar. Use it for "notify me" without making an event.', inputSchema: { type: 'object', properties: { title: { type: 'string', description: 'Subject' }, body: { type: 'string', description: 'Text' } }, required: ['title'] } },
   { name: 'get_screen_time', description: 'How long the owner used the PC and the iPhone (the Screen Time page of the calendar site). Returns total time, time per device, per program/app, per day and per group (messaging, browser, video, social, games, work, music, system), all in seconds plus readable text. Use app to look at one program on both devices, e.g. app "youtube" adds the PC (youtube.com in Chrome) and the iPhone YouTube app together. Defaults to today. PC idle time is reported separately. Names of iPhone apps end with "(iphone)".', inputSchema: { type: 'object', properties: { from_date: { type: 'string', description: 'YYYY-MM-DD (default today)' }, to_date: { type: 'string', description: 'YYYY-MM-DD (default = from_date)' }, device: { type: 'string', enum: ['all', 'pc', 'iphone'], description: 'default all' }, app: { type: 'string', description: 'only programs whose name contains this text, e.g. youtube, chrome, instagram, viber' } } } },
   { name: 'get_day_overview', description: 'EVERYTHING saved for one day in one call: calendar events, the habit numbers and notes (including "What productive did you do today"), money spent/earned, the saved AI summary, the ads entry, and attached files. Defaults to today. Use it for "what did I do today?".', inputSchema: { type: 'object', properties: { date: { type: 'string', description: 'YYYY-MM-DD (default today)' } } } },
   { name: 'get_habits', description: 'Reads the daily habit tracker (push-ups, pages read, pull-ups, breath hold, pips, woke at 5, and the three notes) for a date or a date range.', inputSchema: { type: 'object', properties: { from_date: { type: 'string', description: 'YYYY-MM-DD (default today)' }, to_date: { type: 'string', description: 'YYYY-MM-DD (default from_date)' } } } },
@@ -3124,6 +3125,14 @@ async function callToolInner(name, a, env) {
   if ((name === 'add_event' || name === 'add_reminder' || name === 'add_test') && a.category !== undefined && a.category !== '' && !CATEGORY_COLORS[String(a.category).toLowerCase()]) return say('Unknown category "' + a.category + '". Use reminder, waste, chore, learning, productive, deep_work or best.', true);
   const needDate = (d) => (DATE_RE.test(String(d || '')) && !isNaN(new Date(d + 'T12:00:00')) ? String(d) : null);
   if (name === 'get_current_time') return say(nowInTz());
+  if (name === 'send_notification') {
+    const title = String(a.title || '').trim().slice(0, 500), body = String(a.body || a.text || '').trim().slice(0, 4000);
+    if (!title && !body) return say('Give a title or a body.', true);
+    const r = await M_test_push.onRequestPost({ request: new Request('https://internal/api/test-push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, body }) }), env });
+    let out = {}; try { out = await r.json(); } catch (e) {}
+    const sent = (out.results || []).filter((x) => x.result === 'sent').length;
+    return say({ done: sent > 0, sent_to_phones: sent, subscriptions: out.subscriptions, ...(out.error ? { error: out.error } : {}), ...(out.warning ? { warning: out.warning } : {}) }, !(sent > 0));
+  }
   if (name === 'list_events') {
     const from = needDate(a.from_date), to = needDate(a.to_date || a.from_date);
     if (!from || !to) return say('from_date and to_date must look like 2026-11-20.', true);
@@ -3458,7 +3467,7 @@ async function onRequest({ request, env }) {
 })();
 
 // version counter of THIS file (added into the number shown in the page corner; bump it only when this file changes)
-const FILE_VERSION = 13;
+const FILE_VERSION = 14;
 const M_version = { onRequest: () => new Response(JSON.stringify({ v: FILE_VERSION }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) };
 
 // ================================ ROUTER ================================
