@@ -3939,11 +3939,13 @@ const PIP_MAX = 3;
     }
 
     // Pushes the full settings object to D1 so every device sees it.
-    async function saveSettingsToServer() {
+    async function saveSettingsToServer(keep) {
+      const body = JSON.stringify(settings);
       const r = await fetch('/api/habits?resource=settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
+        body,
+        keepalive: !!keep && body.length < 60000,      // still goes through when the page is closed / sent to the background right after the change
       });
       if (!r.ok) throw new Error('Save failed: ' + r.status);
     }
@@ -5939,12 +5941,19 @@ const PIP_MAX = 3;
     });
 
     // Emergency options of the PC screen: saved to D1 (inside the settings) a moment after every change
-    let emgSaveT = 0;
+    let emgSaveT = 0, emgDirty = false;
+    const flushEmg = () => {
+      if (!emgDirty) return;
+      emgDirty = false; clearTimeout(emgSaveT);
+      saveSettingsToServer(true).catch(() => { emgDirty = true; /* offline: this phone keeps its own (newer) copy and sends it again later */ });
+    };
     window.pcSaveEmg = (e) => {
       settings.emg = { ...e }; if (pendingSettings) pendingSettings.emg = settings.emg;
-      clearTimeout(emgSaveT);
-      emgSaveT = setTimeout(() => { saveSettingsToServer().catch(() => { /* offline: this phone still keeps its own copy */ }); }, 500);
+      emgDirty = true; clearTimeout(emgSaveT);
+      emgSaveT = setTimeout(flushEmg, 150);
     };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushEmg(); });
+    window.addEventListener('pagehide', flushEmg);
 
     // "Send PC changes instantly": saved to D1 the moment you flip it (no need to press Save), so every device uses the same choice
     document.getElementById('toggleLiveSend').addEventListener('change', (e) => {
@@ -6023,6 +6032,10 @@ const PIP_MAX = 3;
       window.__perf.painted = performance.now();
       // 2) Refresh from the server in the background.
       await Promise.all([loadAllHabits(), loadAllFiles(), loadTargets(), loadSettingsFromServer(), loadBirthdays()]);
+      try {   // the Emergency options of this phone are newer than the saved ones (that save never arrived): send them again
+        const loc = JSON.parse(localStorage.getItem('pcrEmg2') || 'null');
+        if (loc && (+loc.u || 0) > (+((settings.emg || {}).u) || 0)) window.pcSaveEmg(loc);
+      } catch (e) {}
       // 3) Repaint only if something actually changed (or there was no cache).
       if (!hadCache || snap() !== before) paintAll();
       window.__perf.fresh = performance.now();
@@ -15985,12 +15998,13 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   var isOpen = false, timer = 0, openedAt = 0, fastUntil = 0;
   var tele = null, st = { teleAge: null, seq: 0, ack: 0, ackMs: 0 };
   var draft = { co: 0, c: 100, f: 0, t: 70, b: 0, k1: 0, k2: 0, fm: 0, fs: 50, bm: 0 };
-  var emg = { e: 100, g: 0, f: 1, s: 1, k: 1, cn: 0, c: 0 };         // what EMERGENCY does (kept on this phone)
-  try { var sv = JSON.parse(localStorage.getItem('pcrEmg2') || 'null'); if (sv) { emg.e = Math.max(1, Math.min(100, +sv.e || 100)); emg.g = sv.g ? 1 : 0; emg.f = sv.f === 0 ? 0 : 1; emg.s = sv.s === 0 ? 0 : 1; emg.k = sv.k === 0 ? 0 : 1; emg.cn = sv.cn ? 1 : 0; emg.c = Math.max(0, Math.min(100, +sv.c || 0)); } } catch (e) {}
-  function saveEmg() { try { localStorage.setItem('pcrEmg2', JSON.stringify(emg)); } catch (e) {} try { if (window.pcSaveEmg) window.pcSaveEmg(emg); } catch (e) {} }      // also saved to D1 (the site's settings), so every device has the same Emergency options
+  var emg = { e: 100, g: 0, f: 1, s: 1, k: 1, cn: 0, c: 0, u: 0 };    // what EMERGENCY does (kept on this phone); u = when you last changed it
+  try { var sv = JSON.parse(localStorage.getItem('pcrEmg2') || 'null'); if (sv) { emg.e = Math.max(1, Math.min(100, +sv.e || 100)); emg.g = sv.g ? 1 : 0; emg.f = sv.f === 0 ? 0 : 1; emg.s = sv.s === 0 ? 0 : 1; emg.k = sv.k === 0 ? 0 : 1; emg.cn = sv.cn ? 1 : 0; emg.c = Math.max(0, Math.min(100, +sv.c || 0)); emg.u = +sv.u || 0; } } catch (e) {}
+  function saveEmg() { emg.u = Date.now(); try { localStorage.setItem('pcrEmg2', JSON.stringify(emg)); } catch (e) {} try { if (window.pcSaveEmg) window.pcSaveEmg(emg); } catch (e) {} }      // also saved to D1 (the site's settings), so every device has the same Emergency options
   function loadEmgIn() {      // what D1 has wins over this phone's own copy
     var s = window.pcEmgIn; if (!s || typeof s !== 'object') return;
-    emg.e = Math.max(1, Math.min(100, +s.e || 100)); emg.g = s.g ? 1 : 0; emg.f = s.f === 0 ? 0 : 1; emg.s = s.s === 0 ? 0 : 1; emg.k = s.k === 0 ? 0 : 1; emg.cn = s.cn ? 1 : 0; emg.c = Math.max(0, Math.min(100, +s.c || 0));
+    if ((+s.u || 0) < (emg.u || 0)) return;      // what this phone has is NEWER (the older saved copy must never undo your last change)
+    emg.e = Math.max(1, Math.min(100, +s.e || 100)); emg.g = s.g ? 1 : 0; emg.f = s.f === 0 ? 0 : 1; emg.s = s.s === 0 ? 0 : 1; emg.k = s.k === 0 ? 0 : 1; emg.cn = s.cn ? 1 : 0; emg.c = Math.max(0, Math.min(100, +s.c || 0)); emg.u = +s.u || 0;
     try { localStorage.setItem('pcrEmg2', JSON.stringify(emg)); } catch (e) {}
   }
   loadEmgIn();
