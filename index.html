@@ -16381,11 +16381,11 @@ textarea{background:rgba(20,33,61,.05);border-color:rgba(20,33,61,.2)}
 .sl:first-child::after{left:0}.sl:nth-child(20)::after{right:0}
 /* brightness sliders: dot 1 = BLACK (far left edge), dot 2 = lowest normal brightness */
 .bw{position:relative}.rs{--th:22px}#mon .mpl .rs{--th:16px}
-.bdot{position:absolute;top:50%;margin-top:-2.5px;left:calc(var(--th)/2 + (100% - var(--th))*var(--p)/100 - 2.5px);width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(8,12,28,.75);pointer-events:none;z-index:2}
+.bdot{position:absolute;top:50%;margin-top:-4px;left:calc(var(--th)/2 + (100% - var(--th))*var(--p)/100 - 4px);width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(8,12,28,.8);pointer-events:none;z-index:2}.bdot[style*="--p:0"]{background:#05070d;box-shadow:0 0 0 1.5px #fff}
 .wl{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .3s}
 .wl.on{opacity:1}
 .wl.mw{inset:auto;top:0;height:100%;width:420px}
-.wl b{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;border:1px solid rgba(255,255,255,.6);border-radius:3px;background:rgba(255,255,255,.16);box-shadow:0 1px 4px rgba(0,0,0,.35);font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);letter-spacing:.02em}
+.wl b{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;border:1px solid rgba(255,255,255,.6);border-radius:3px;background:rgba(0,0,0,.5);box-shadow:0 1px 4px rgba(0,0,0,.4);font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);letter-spacing:.02em}
 #app[data-p="lap"] #lApps,#app[data-p="mon"] .wl.mw,#app[data-p="send"] .wl.mw,#app.emgk .wl,#lid.dark #lApps,#mon.dark .wl{opacity:0!important}
 /* CPU & Fans: two columns split exactly in the middle */
 .two2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
@@ -16639,7 +16639,7 @@ function fmtUp(sec){var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);return 
 function goodColor(x){x=Math.max(0,Math.min(1,x));return 'hsl('+Math.round(130-x*130)+',72%,42%)'}
 function tempColor(t){return goodColor((t-40)/50)}
 function tempWord(t){return t<45?'cool':t<60?'normal':t<75?'warm':t<88?'hot':'very hot'}
-function lv(v){return v<=0?0:.2+.95*v/100}
+function lv(v){return v<=0?0:.2+.8*v/100}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 
 /* ====================== what the PC reports ====================== */
@@ -16775,7 +16775,7 @@ function paintVisuals(){
   var blackAll=!!(tele&&(tele.bl||(tele.em&&emg.k)));
   var vl=ml&&canB(ml)?mval(ml):100,vx=mx&&canB(mx)?mval(mx):100;
   lid.style.setProperty('--lb',lv(vl).toFixed(2));lid.classList.toggle('dark',vl<=0);
-  mon.style.setProperty('--mb',lv(vx).toFixed(2));mon.style.setProperty('--mc',(.7+(mx&&hasCt(mx)?cval(mx):50)/100*.7).toFixed(2));mon.classList.toggle('dark',vx<=0);
+  mon.style.setProperty('--mb',lv(vx).toFixed(2));mon.style.setProperty('--mc',(.55+(mx&&hasCt(mx)?cval(mx):100)/100*.45).toFixed(2));mon.classList.toggle('dark',vx<=0);
   document.querySelectorAll('.mi[data-scr]').forEach(function(x){var m=monOf(x.dataset.scr);x.style.setProperty('--lv',lv(m&&canB(m)?mval(m):100).toFixed(2))});
   app.classList.toggle('emgk',blackAll);app.classList.toggle('emg',!!(tele&&tele.em));
   app.classList.toggle('fish',!!(tele&&tele.fi));
