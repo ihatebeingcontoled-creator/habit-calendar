@@ -1076,7 +1076,8 @@ PcInit() {
 }
 
 PcCleanup() {
-    global pcCapOn, pcFans, pcEm, pcGpu, hAcpi, pcFanMan, pcBlack, pcMuted
+    global pcCapOn, pcFans, pcEm, pcGpu, hAcpi, pcFanMan, pcBlack, pcMuted, pcBotStopped
+    pcBotStopped := 0                             ; this script is closing: the Fisch bot is not started on the way out
     PcBlackOff()
     PcMuteOff()
     PcMonRestore()
@@ -1401,7 +1402,7 @@ PcApply(cmd, recv) {
 }
 
 PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcMons, pcEmAt, pcEmEk, pcEmEc, pcEmEg
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcMons, pcEmAt, pcEmEk, pcEmEc, pcEmEg, pcBotStopped
     ; with an extra monitor plugged in, the graphics card (not the CPU) is the main heat source and the ASUS fan control reacts to it - so the GPU lock is then always part of Emergency
     if (IsObject(pcMons)) {
         for idx, mo in pcMons {
@@ -1409,21 +1410,22 @@ PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
                 eg := 1
         }
     }
-    ; the Fisch bot is running: it must NOT lose its fish. Our own black cover would hide the minigame from it, so the bot's own stealth black (F3) is used instead,
-    ; and F10 tells it to close right after the catch (at once when no fish is being caught). The screen LOOKS off straight away; our cover, the CPU limit and the GPU lock follow
-    ; in the background as soon as the bot has closed (checked every 0.2 s, 60 s at the most) - nothing here waits for the fish.
+    ; the Fisch bot is running: it must NOT lose its fish. Our own black cover would hide the minigame from it, so nothing covers the screen yet (the screens are only dimmed - that does not touch what the bot sees).
+    ; F10 tells the bot to pause right after the catch (when no fish is being caught it still casts, waits for the bite and catches that one first). No F3 is pressed.
+    ; As soon as the bot says "paused" (checked every 0.2 s in the background) our cover, the CPU limit and the GPU lock go on - nothing here waits for the fish.
+    ; pcBotStopped remembers that EMERGENCY paused the bot, so SAFE starts it again.
     fh := FischFind()
     botWait := 0
     if (fh) {
-        FischPress("F10")
-        if (ek) {
-            if (!FischBlack(fh)) {
-                Sleep, 120
-                FischPress("F3")
-            }
-            PcCursorHide()
+        st := FischState(fh)                      ; 2 = the bot is running, 1 = already paused, 0 = cannot tell (older bot file)
+        if (st != 1) {
+            FischPress("F10")
+            if (st = 2)
+                pcBotStopped := 1
+            if (ek)
+                PcCursorHide()
+            botWait := 1
         }
-        botWait := 1
     }
     SetTimer, PcEmFan, Off
     Process, Priority, , Realtime
@@ -1479,15 +1481,18 @@ PcEmFanTick() {
         SetTimer, PcEmFan, Off
 }
 
-; runs in the background after EMERGENCY while the Fisch bot finishes its catch: when the bot has closed (or after 60 s) the cover, the CPU limit and the GPU lock go on
+; runs in the background after EMERGENCY while the Fisch bot finishes its catch: when the bot has paused (or after 2 minutes) the cover, the CPU limit and the GPU lock go on
 PcEmWaitTick() {
     global pcEmAt, pcEmEk, pcEmEc, pcEmEg, pcCapOn, pcCap, pcEm, pcFanMan
     if (!pcEm) {
         SetTimer, PcEmWait, Off
         return
     }
-    if (FischFind() && A_TickCount - pcEmAt < 60000)
-        return
+    fh := FischFind()
+    if (fh && A_TickCount - pcEmAt < 125000) {     ; the bot gives up waiting for a bite after 2 minutes, so this waits a little longer than that
+        if (FischState(fh) != 1)
+            return                                 ; still catching (or no answer yet): keep waiting
+    }
     SetTimer, PcEmWait, Off
     Process, Priority, , Realtime
     if (pcEmEk)
@@ -2023,13 +2028,10 @@ PcMuteOff() {
     SoundSet, %pcVolSaved%
     pcMuted := 0
 }
-; the instant part of "back to normal": black off, cursor back, sound back, and the Fisch bot's own black screen off
+; the instant part of "back to normal": black off, cursor back, sound back (the Fisch bot's own black screen is never touched)
 PcInstantSafe() {
     PcBlackOff()
     PcMuteOff()
-    fh := FischFind()
-    if (fh && FischBlack(fh))
-        FischPress("F3")
 }
 
 ; full path of nvidia-smi (quoted), or "" when this PC has none - then the GPU step is simply skipped, no error window
@@ -2137,10 +2139,20 @@ PcSafe(pass := 1) {
         PcShow("SAFE", "Fans, black screen, CPU and GPU are back to normal - now the brightness ...", "14532D")
     if (pass = 1 || PcMonDimmed())
         PcMonRestore()                            ; 4) brightness (and contrast): every screen that was made darker gets its normal back
-    PcMuteOff()                                   ; 5) everything else: sound, the Fisch bot's black screen
+    PcMuteOff()                                   ; 5) everything else: sound
+    if (pass = 1)
+        PcBotResume()                             ; ... and the Fisch bot runs again if EMERGENCY had paused it (a message, no key press; F3 is never touched)
+}
+
+; SAFE: the Fisch bot that EMERGENCY paused starts again (it also forgets a "pause after the catch" that was still waiting for its fish)
+PcBotResume() {
+    global pcBotStopped
+    if (!pcBotStopped)
+        return
+    pcBotStopped := 0
     fh := FischFind()
-    if (fh && FischBlack(fh))
-        FischPress("F3")
+    if (fh)
+        FischResume(fh)
 }
 
 PcShow(l1, l2, col) {
@@ -2382,6 +2394,26 @@ FischPress(key) {
     SendLevel, 1
     SendInput, {%key%}
     SendLevel, 0
+}
+
+; the bot answers two private messages (no key presses): 0x5A51 = "are you running?"  ->  2 = running, 1 = paused
+;                                                          0x5A52 = "run again"  (SAFE)  -> the bot starts again and forgets a pending "pause after the catch"
+; FischState returns 2 / 1, or 0 = no answer (an older bot file, or it was too busy to answer within 0.15 s)
+FischState(h) {
+    dh := A_DetectHiddenWindows
+    DetectHiddenWindows, On
+    SendMessage, 0x5A51, 0, 0, , ahk_id %h%, , , , 150
+    r := ErrorLevel
+    DetectHiddenWindows, %dh%
+    if (r = 1 || r = 2)
+        return r + 0
+    return 0
+}
+FischResume(h) {
+    dh := A_DetectHiddenWindows
+    DetectHiddenWindows, On
+    PostMessage, 0x5A52, 0, 0, , ahk_id %h%
+    DetectHiddenWindows, %dh%
 }
 
 PcTimer:
