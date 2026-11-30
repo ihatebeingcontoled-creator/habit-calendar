@@ -3500,6 +3500,18 @@ body.tb-bottom .au { top: 0 !important; bottom: calc(52px + env(safe-area-inset-
             <span class="switch-track"></span>
           </label>
         </div>
+<div class="settings-cell">
+          <button type="button" class="info-btn" id="liveSendInfoBtn" data-info="PC screen: when on, moving any slider or switch (like brightness) sends it to the computer the moment you let go, without pressing SEND.">i</button>
+          <span class="settings-cell-label" id="liveSendLabelEl">Send PC changes instantly</span>
+          <label class="switch switch-sm">
+            <input type="checkbox" id="toggleLiveSend">
+            <span class="switch-track"></span>
+          </label>
+        </div>
+<div class="settings-cell">
+          <span class="settings-cell-label" id="resetCacheLabelEl">Reset cache</span>
+          <button type="button" id="resetCacheBtn" style="border:1px solid #d0d0d5;background:#fff;color:#111;border-radius:10px;padding:5px 12px;font:inherit;font-weight:700;cursor:pointer">Reset &amp; reload</button>
+        </div>
         </div></div>
       </div>
       <div class="set-sec " data-sec="show">
@@ -15875,6 +15887,23 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
 </div>
 
 <script>
+/* Reset cache: forget the saved copy of the page (service worker, caches, this page's remembered screen state) and load the newest files from the site. Your data lives on the site, so nothing is lost. */
+(function () {
+  try { if (/[?&]fresh=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+  var btn = document.getElementById('resetCacheBtn'); if (!btn) return;
+  btn.addEventListener('click', function () {
+    btn.disabled = true; btn.textContent = 'Resetting…';
+    var jobs = [];
+    try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); })); } catch (e) {}
+    try { if (window.caches && caches.keys) jobs.push(caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); })); } catch (e) {}
+    try { sessionStorage.clear(); } catch (e) {}
+    try { Object.keys(localStorage).forEach(function (k) { if (/^pcr/i.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    var go = function () { location.replace(location.pathname + '?fresh=' + Date.now()); };
+    Promise.all(jobs).then(go, go); setTimeout(go, 2500);
+  });
+})();
+</script>
+<script>
 (function () {
   var ov = document.getElementById('pcrOverlay'), rowBtn = document.getElementById('pcrRow');
   if (!ov || !rowBtn) return;
@@ -16264,10 +16293,11 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   $('pcrK3').addEventListener('click', function () { draft.b = draft.b ? 0 : 1; touched.b = true; render(); });
   // LIVE: changes are sent by themselves a moment after you let go (sliders send on release, not while dragging)
   var live = false, liveT = 0;
-  live = false; try { localStorage.setItem('pcrLive', '0'); } catch (e) {}
-  function drawLive() { $('pcrLive').checked = live; ov.classList.toggle('live', live); }
+  try { live = localStorage.getItem('liveSend') === '1'; } catch (e) {}
+  function drawLive() { $('pcrLive').checked = live; ov.classList.toggle('live', live); var tg = document.getElementById('toggleLiveSend'); if (tg) tg.checked = live; }
   function maybeSend() { if (!live) return; clearTimeout(liveT); liveT = setTimeout(function () { if (pending()) doSend(); }, 350); }
-  $('pcrLive').addEventListener('change', function () { live = this.checked; try { localStorage.setItem('pcrLive', live ? '1' : '0'); } catch (e) {} drawLive(); maybeSend(); });
+  $('pcrLive').addEventListener('change', function () { live = this.checked; try { localStorage.setItem('liveSend', live ? '1' : '0'); } catch (e) {} drawLive(); maybeSend(); });
+  (function () { var tg = document.getElementById('toggleLiveSend'); if (tg) tg.addEventListener('change', function () { live = this.checked; try { localStorage.setItem('liveSend', live ? '1' : '0'); } catch (e) {} drawLive(); if (live && pending()) maybeSend(); }); })();
   $('pcrScroll').addEventListener('change', maybeSend);
   $('pcrScroll').addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.pcr-key, .pcr-mini')) maybeSend(); });
   drawLive();
