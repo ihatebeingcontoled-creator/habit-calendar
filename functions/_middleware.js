@@ -1076,7 +1076,7 @@ function json(data, status = 200) {
 async function onRequestGet({ env }) {
   try {
     const { results } = await env.DB.prepare(
-      'SELECT * FROM habit_events ORDER BY startMinutes ASC'
+      "SELECT * FROM habit_events WHERE id NOT LIKE 'ntf-%' ORDER BY startMinutes ASC"
     ).all();
     const out = {};
     for (const e of results) {
@@ -1105,7 +1105,7 @@ async function onRequestPost({ request, env }) {
     const entries = (body && body.entries) || {};
     const statements = [];
     for (const dateKey of Object.keys(entries)) {
-      statements.push(env.DB.prepare('DELETE FROM habit_events WHERE dateKey = ?').bind(dateKey));
+      statements.push(env.DB.prepare("DELETE FROM habit_events WHERE dateKey = ? AND id NOT LIKE 'ntf-%'").bind(dateKey));
       for (const ev of (entries[dateKey] || [])) {
         statements.push(
           env.DB.prepare(
@@ -3579,7 +3579,7 @@ async function onRequest({ request, env }) {
 })();
 
 // version counter of THIS file (added into the number shown in the page corner; bump it only when this file changes)
-const FILE_VERSION = 16;
+const FILE_VERSION = 17;
 const M_version = { onRequest: () => new Response(JSON.stringify({ v: FILE_VERSION }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) };
 
 // ================================ ROUTER ================================
