@@ -3907,6 +3907,7 @@ const PIP_MAX = 3;
       language:                'en',
       showBirthdays:           true,
       disableZoom:             false,
+      liveSend:                false,
     };
 
     // Pulls the shared settings from D1 on every load. No local fallback —
@@ -3998,6 +3999,7 @@ const PIP_MAX = 3;
     }
     window.matchMedia('(max-width: 640px)').addEventListener('change', () => applyTitleFont());
     function applySettingsEffects() {
+      window.pcLiveSend = !!settings.liveSend; try { window.dispatchEvent(new Event('pclive')); } catch (e) {}
       applyTitleFont();
       applyStatsBarVisibility();
       applyNightMode();
@@ -4103,6 +4105,7 @@ const PIP_MAX = 3;
       document.getElementById('toggleNightMode').checked          = pendingSettings.nightMode;
       document.getElementById('toggleWarnUnsaved').checked        = pendingSettings.warnUnsavedChanges;
       document.getElementById('toggleDisableZoom').checked        = pendingSettings.disableZoom;
+      document.getElementById('toggleLiveSend').checked           = !!pendingSettings.liveSend;
       document.querySelectorAll('.lang-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.lang === pendingSettings.language);
       });
@@ -5921,6 +5924,14 @@ const PIP_MAX = 3;
 
     document.getElementById('toggleWarnUnsaved').addEventListener('change', (e) => {
       pendingSettings.warnUnsavedChanges = e.target.checked;
+    });
+
+    // "Send PC changes instantly": saved to D1 the moment you flip it (no need to press Save), so every device uses the same choice
+    document.getElementById('toggleLiveSend').addEventListener('change', (e) => {
+      const on = e.target.checked;
+      pendingSettings.liveSend = on; settings.liveSend = on;
+      window.pcLiveSend = on; try { window.dispatchEvent(new Event('pclive')); } catch (err) {}
+      saveSettingsToServer().catch(() => { /* offline: it stays on for this session */ });
     });
 
     document.getElementById('toggleDisableZoom').addEventListener('change', (e) => {
@@ -15661,7 +15672,18 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
 .pcr-mi .fr { fill: none; stroke: var(--pcr-tx); stroke-width: 3; } .pcr-mi .st { fill: none; stroke: var(--pcr-tx); stroke-width: 3; stroke-linecap: round; }
 .pcr-bmcard.on .pcr-mi .fr, .pcr-bmcard.on .pcr-mi .st { stroke: #f5f5f5; }
 .pcr-mi .gl { fill: #5aa9ff; opacity: var(--lvl, 1); transition: opacity .7s ease, fill .5s; }
-.pcr-mon.cover .pcr-mi .gl { fill: #000; opacity: 1; }
+/* the monitor icon shows what the screen is doing: brightness = lightness, contrast = colour strength, black = black */
+.pcr-mi .gl { opacity: 1 !important; transition: fill .45s ease; }
+.pcr-mi .fish, .pcr-mi .spin { display: none; }
+.pcr-mon.fishy .pcr-mi .fish { display: block; }
+.pcr-mi .fish path { fill: #fff; opacity: .92; }
+.pcr-mi .f1 { animation: pcrFish1 4.2s linear infinite; } .pcr-mi .f2 { animation: pcrFish2 5.6s linear infinite; animation-delay: -2s; }
+@keyframes pcrFish1 { from { transform: translate(5px, 13px); } 50% { transform: translate(27px, 15px); } to { transform: translate(5px, 13px); } }
+@keyframes pcrFish2 { from { transform: translate(30px, 21px); } 50% { transform: translate(10px, 19px); } to { transform: translate(30px, 21px); } }
+.pcr-ov.busy .pcr-mi .spin { display: block; }
+.pcr-mi .sb { fill: var(--pcr-card); stroke: none; }
+.pcr-mi .sr { fill: none; stroke: #0a84ff; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 14 20; transform-origin: 39px 31px; animation: pcrSpin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .pcr-mi .f1, .pcr-mi .f2 { animation: none; } }
 .pcr-mon.nodim .pcr-mi .gl { fill: #9a9aa1; opacity: .5; }
 .pcr-mon-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .pcr-mon-name b { font-size: 14.5px; font-weight: 800; } .pcr-mon-name span { font-size: 12px; font-weight: 600; color: var(--pcr-mut); }
@@ -15756,6 +15778,16 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
 .pcr-st.tap:active { filter: brightness(.94); }
 .pcr-bar-end { margin-top: 4px; padding: 4px 2px calc(6px + env(safe-area-inset-bottom, 0px)); }
 .pcr-bar-end .pcr-title { flex: 1; }
+/* the two stops of the brightness slider: 0% = black, and the lowest normal brightness */
+.pcr-bscale { position: relative; height: 30px; margin: 0 0 2px; }
+.pcr-bscale i { position: absolute; top: 2px; border-radius: 50%; }
+.pcr-bscale i.z { left: 6px; width: 12px; height: 12px; background: #000; box-shadow: 0 0 0 2px var(--pcr-card), 0 0 0 3px #8e8e93; }
+.pcr-bscale i.l { left: calc(16px + (100% - 32px) * .12 - 1px); top: 0; width: 2px; height: 16px; border-radius: 1px; background: #8e8e93; }
+.pcr-bscale span { position: absolute; top: 17px; line-height: 12px; font-size: 9.5px; font-weight: 800; color: var(--pcr-mut); white-space: nowrap; }
+.pcr-bscale .zt { left: 1px; }
+.pcr-bscale .lt { left: calc(16px + (100% - 32px) * .12); transform: translateX(-50%); }
+.pcr-bscale.on i.z { background: #ff2d55; box-shadow: 0 0 0 2px var(--pcr-card), 0 0 0 3px #ff2d55; }
+.pcr-bscale.on .zt { color: #ff2d55; }
 /* no descriptions: only the main parts */
 .pcr-note, .pcr-sub, .pcr-mon-note, .pcr-mini small, .pcr-key span, .pcr-scale, #pcrCardFi .pcr-h, #pcrCardEm .pcr-h .pcr-mut { display: none !important; }
 .pcr-keys .pcr-key b { font-size: 15px; }
@@ -15923,9 +15955,20 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   var limit = { left: 0, at: 0 };         // seconds until the PC puts everything back by itself (and when we heard it)
   var uiTick = 0;
 
+  // the little ring on the monitor icons: spins while a command is on its way / waiting for the PC, or while a data fetch is slow
+  var net = { cmd: 0, slow: 0, until: 0 };
+  function drawBusy() {
+    var waiting = !!(sent && sent.seq && !(st && st.ack >= sent.seq) && Date.now() - sent.at < 10000);
+    ov.classList.toggle('busy', net.cmd > 0 || net.slow > 0 || waiting || Date.now() < net.until);
+  }
   function post(api, body, keep) {
+    var isCmd = api === 'pccmd', slowT = 0, slowOn = false;
+    if (isCmd) { net.cmd++; net.until = Date.now() + 700; } else slowT = setTimeout(function () { slowOn = true; net.slow++; drawBusy(); }, 350);
+    drawBusy();
+    var done = function () { if (isCmd) net.cmd = Math.max(0, net.cmd - 1); clearTimeout(slowT); if (slowOn) { net.slow = Math.max(0, net.slow - 1); net.until = Date.now() + 300; } drawBusy(); };
     return fetch('/screentime?api=' + api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), keepalive: !!keep, cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) { done(); return j; }, function (e) { done(); throw e; });
   }
 
   /* ---------- what the PC currently is (baseline for "what would change") ---------- */
@@ -15954,9 +15997,10 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   var LOW = 12, SNAP = 3;              // slowest normal brightness (where the slider holds) and the edge zone that switches the screen to night mode (black)
   function buildRow(m) {
     var row = document.createElement('div'); row.className = 'pcr-mon';
-    row.innerHTML = '<div class="pcr-mon-top"><svg class="pcr-mi" viewBox="0 0 48 40" aria-hidden="true"><rect class="fr" x="2" y="2" width="44" height="28" rx="4"/><rect class="gl" x="6" y="6" width="36" height="20" rx="2"/><path class="st" d="M16 36h16M24 30v6"/></svg><div class="pcr-mon-name"><b></b><span></span></div><div class="pcr-mon-val">&ndash;</div></div>'
-      + '<div class="pcr-line"><span>Night mode</span><label class="pcr-sw"><input type="checkbox"><i></i></label></div>'
+    row.innerHTML = '<div class="pcr-mon-top"><svg class="pcr-mi" viewBox="0 0 48 40" aria-hidden="true"><rect class="fr" x="2" y="2" width="44" height="28" rx="4"/><rect class="gl" x="6" y="6" width="36" height="20" rx="2"/><g class="fish"><g class="f1"><path d="M0 0c2-3 5-3 7 0c-2 3-5 3-7 0zM6.5 0l3-2.6v5.2z"/></g><g class="f2"><path d="M0 0c2-2.4 4-2.4 5.6 0c-1.6 2.4-3.6 2.4-5.6 0zM5.2 0l2.4-2v4z"/></g></g><path class="st" d="M16 36h16M24 30v6"/><g class="spin"><circle cx="39" cy="31" r="7.5" class="sb"/><circle cx="39" cy="31" r="4.6" class="sr"/></g></svg><div class="pcr-mon-name"><b></b><span></span></div><div class="pcr-mon-val">&ndash;</div></div>'
+      + '<div class="pcr-line"><span>Full black</span><label class="pcr-sw"><input type="checkbox"><i></i></label></div>'
       + '<input type="range" class="pcr-range" min="0" max="100" step="1" value="100">'
+      + '<div class="pcr-bscale"><i class="z"></i><i class="l"></i><span class="zt">BLACK</span><span class="lt">lowest</span></div>'
       + '<div class="pcr-rs pcr-ct"><div class="pcr-line"><span>Contrast</span><b class="pcr-ctv">&ndash;</b></div><input type="range" class="pcr-range pcr-ctr" min="0" max="100" step="1" value="50"></div>'
       + '<div class="pcr-note pcr-mon-note"></div>';
     var sw = row.querySelector('input[type=checkbox]'), rg = row.querySelector('input[type=range]'), key = 'm' + m.i;
@@ -15982,7 +16026,7 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     var rg = row.querySelector('input[type=range]'), sw = row.querySelector('input[type=checkbox]');
     row.querySelector('.pcr-mon-name b').textContent = 'Screen ' + m.i + ' \u00b7 ' + (m.k === 'l' ? 'laptop screen' : m.k === 'x' ? 'external monitor' : 'screen');
     row.querySelector('.pcr-mon-name span').textContent = m.w + '\u00d7' + m.h + (m.p ? ' \u00b7 main screen' : '');
-    setText(row.querySelector('.pcr-mon-val'), can ? (v <= 0 ? 'Night' : v + '%') : '\u2013');
+    setText(row.querySelector('.pcr-mon-val'), can ? (v <= 0 ? 'BLACK' : v + '%') : '\u2013'); row.querySelector('.pcr-bscale').classList.toggle('on', can && v <= 0);
     rg.disabled = !can; sw.disabled = !can;
     if (can) { setRange(rg, v, 0, 100); sw.checked = v <= 0; }
     var cm = monCur(m.i), hasCt = !!(cm && cm.k === 'x' && cm.ct >= 0), ckey = 'ct' + m.i, cv = draft[ckey];
@@ -15991,7 +16035,10 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     if (hasCt) { setRange(row.querySelector('.pcr-ctr'), cv, 0, 100); setText(row.querySelector('.pcr-ctv'), cv + '%'); }
     row.style.setProperty('--lvl', can ? Math.max(0.1, v / 100) : 1);
     row.classList.toggle('chg', changedMon(m.i));
-    row.classList.toggle('cover', !!(tele && tele.bl));
+    var allBlack = !!(tele && tele.bl), cmm = monCur(m.i), glass = row.querySelector('.pcr-mi .gl');
+    if (can) { var Lg = 14 + 46 * Math.max(0, Math.min(100, v)) / 100, Sg = (cmm && cmm.k === 'x' && cmm.ct >= 0 ? 25 + 75 * cv / 100 : 100); glass.style.fill = (allBlack || v <= 0 || (cmm && cmm.c)) ? '#000' : 'hsl(212,' + Math.round(Sg) + '%,' + Math.round(Lg) + '%)'; } else glass.style.fill = '';
+    var mainId = 0; monList().forEach(function (x) { if (x.p) mainId = x.i; }); if (!mainId && monList().length) mainId = monList()[0].i;
+    row.classList.toggle('fishy', !!(tele && tele.fi) && m.i === mainId);
     row.classList.toggle('nodim', !can);
     var note = row.querySelector('.pcr-mon-note');
     var txt = !can ? 'This screen does not answer to brightness changes. For an external monitor switch DDC/CI ON in its own menu, then press Look again. Black mode still covers it.' : (m.o >= 0 ? 'Made darker. It goes back to ' + m.o + '% on SAFE.' : '');
@@ -16000,7 +16047,6 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   }
   function renderBm() {
     var on = !!(tele && tele.bl);
-    $('pcrCardBm').classList.toggle('on', on);
     setText($('pcrBmNote'), !tele ? '' : on ? 'ON now' : 'off');
     $('pcrBm').checked = !!draft.bm;
     $('pcrRowBm').classList.toggle('chg', changed('bm'));
@@ -16307,11 +16353,11 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   $('pcrK3').addEventListener('click', function () { draft.b = draft.b ? 0 : 1; touched.b = true; render(); });
   // LIVE: changes are sent by themselves a moment after you let go (sliders send on release, not while dragging)
   var live = false, liveT = 0;
-  try { live = localStorage.getItem('liveSend') === '1'; } catch (e) {}
+  live = !!window.pcLiveSend;
   function drawLive() { $('pcrLive').checked = live; ov.classList.toggle('live', live); var tg = document.getElementById('toggleLiveSend'); if (tg) tg.checked = live; }
   function maybeSend() { if (!live) return; clearTimeout(liveT); liveT = setTimeout(function () { if (pending()) doSend(); }, 350); }
-  $('pcrLive').addEventListener('change', function () { live = this.checked; try { localStorage.setItem('liveSend', live ? '1' : '0'); } catch (e) {} drawLive(); maybeSend(); });
-  (function () { var tg = document.getElementById('toggleLiveSend'); if (tg) tg.addEventListener('change', function () { live = this.checked; try { localStorage.setItem('liveSend', live ? '1' : '0'); } catch (e) {} drawLive(); if (live && pending()) maybeSend(); }); })();
+  $('pcrLive').addEventListener('change', function () { live = this.checked; drawLive(); maybeSend(); });
+  window.addEventListener('pclive', function () { live = !!window.pcLiveSend; drawLive(); if (live && pending()) maybeSend(); });
   $('pcrScroll').addEventListener('change', maybeSend);
   $('pcrScroll').addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.pcr-key, .pcr-mini')) maybeSend(); });
   drawLive();
@@ -16319,11 +16365,14 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   $('pcrBmFull').addEventListener('click', function () {      // black mode ON + every screen that can be dimmed to its lowest (staged: press Send actions)
     draft.bm = 1; touched.bm = true;
     monList().forEach(function (m) { if (m.k !== '-') { if (draft['m' + m.i] > 0) mon.prev[m.i] = draft['m' + m.i]; draft['m' + m.i] = 0; touched['m' + m.i] = true; } });
-    render();
+    render(); doSend();
   });
   $('pcrBmNorm').addEventListener('click', function () {      // black mode OFF, nothing else
-    draft.bm = 0; touched.bm = true;      // only the black mode: nothing else is touched
-    render();
+    draft.bm = 0; touched.bm = true;      // black mode off, and every screen that was covered black comes back (to the brightness it had); nothing else is touched
+    monList().forEach(function (m) {
+      if (m.k !== '-' && (m.c || m.b <= 0 || draft['m' + m.i] <= 0)) { draft['m' + m.i] = m.o >= 0 ? m.o : (mon.prev[m.i] > 0 ? mon.prev[m.i] : 100); touched['m' + m.i] = true; }
+    });
+    render(); doSend();
   });
   $('pcrMonScan').addEventListener('click', function () { mon.sig = ''; send({ a: 'scan' }); });
 
@@ -16333,7 +16382,7 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     isOpen = true; openedAt = Date.now(); ov.hidden = false; lockPage(true);
     $('pcrScroll').scrollTop = 0;
     syncFab(); render(); renderLog(); poll();
-    clearInterval(uiTick); uiTick = setInterval(renderTop, 500);
+    clearInterval(uiTick); uiTick = setInterval(function () { renderTop(); drawBusy(); }, 250);
   }
   var lockY = 0;
   function lockPage(on) { var h = document.documentElement, b = document.body; if (on) { if (b.classList.contains('pcr-lock')) return; lockY = window.pageYOffset || h.scrollTop || 0; b.style.top = (-lockY) + 'px'; h.classList.add('pcr-lock'); b.classList.add('pcr-lock'); } else { if (!b.classList.contains('pcr-lock')) return; h.classList.remove('pcr-lock'); b.classList.remove('pcr-lock'); b.style.top = ''; window.scrollTo(0, lockY); } }
