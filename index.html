@@ -16375,8 +16375,10 @@ textarea{background:rgba(20,33,61,.05);border-color:rgba(20,33,61,.2)}
 #app.fish .wpf{opacity:1}
 /* thicker monitor frame: top/bottom borders 9px (content size unchanged) + two dark end strips */
 .sl{height:160px;top:-5px;border-top-width:9px;border-bottom-width:9px}
-.sl:last-child{border-right:0}.sl:nth-child(10){border-right:4px solid #080a10}
-.eg{position:absolute;top:-5px;left:189px;width:43px;height:160px;background:#080a10}
+.sl{width:25px;left:198px}
+.sl:first-child{border-left:0}.sl:last-child{border-right:0}
+.sl:first-child::after,.sl:last-child::after{content:"";position:absolute;top:0;bottom:0;width:4px;background:#080a10;z-index:9}
+.sl:first-child::after{left:0}.sl:last-child::after{right:0}
 /* brightness sliders: dot 1 = BLACK (far left edge), dot 2 = lowest normal brightness */
 .bw{position:relative}.rs{--th:22px}#mon .mpl .rs{--th:16px}
 .bdot{position:absolute;top:50%;margin-top:-2.5px;left:calc(var(--th)/2 + (100% - var(--th))*var(--p)/100 - 2.5px);width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(8,12,28,.75);pointer-events:none;z-index:2}
@@ -16389,7 +16391,7 @@ textarea{background:rgba(20,33,61,.05);border-color:rgba(20,33,61,.2)}
 .bvw[data-v=emg] .nt{font-size:8px;margin:1px 0 0;line-height:1.2}
 #mon .mpl{background:rgba(7,11,26,.5)!important}
 #app{max-width:none}#top,#dock,#status{width:100%;max-width:520px;align-self:center}
-@media (min-width:700px){#fit{will-change:transform}}
+
 .sl{transition:filter .35s}
 .scr .ui{transition:opacity .35s}
 #pLap .kb:disabled{opacity:.4}
@@ -16534,7 +16536,7 @@ function post(api,body,keep){
 }
 
 /* ====================== curved monitor ====================== */
-var N=10,R=450,SW=42,MW=420,MH=142;
+var N=20,R=450,SW=21,MW=420,MH=142;
 for(var i=0;i<N;i++){
   var sl=document.createElement('div');sl.className='sl';sl._i=i;
   var ang=-((i-(N-1)/2)*SW)/R*180/Math.PI;
@@ -16542,9 +16544,6 @@ for(var i=0;i<N;i++){
   sl.style.backgroundPosition=(-i*SW)+'px 0';
   mon.appendChild(sl);
 }
-[-1,N].forEach(function(i){var e=document.createElement('div');e.className='eg';
-  e.style.transform='translateZ('+R+'px) rotateY('+(-((i-(N-1)/2)*SW)/R*180/Math.PI).toFixed(2)+'deg) translateZ(-'+R+'px)';
-  e.style.clipPath=i<0?'inset(0 1px 0 37px)':'inset(0 37px 0 1px)';mon.appendChild(e)});
 /* options glued to the curved screen: one copy of the monitor panel in every slice, each shifted to show its own part */
 (function(){var tpl=$('pMon');tpl.removeAttribute('id');tpl.remove();mon.querySelectorAll('.sl').forEach(function(sl){var c=tpl.cloneNode(true);c.style.left=(-sl._i*SW)+'px';sl.appendChild(c)})})();
 
