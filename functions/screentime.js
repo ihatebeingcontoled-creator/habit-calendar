@@ -136,11 +136,12 @@ function pcClean(b) {
     es: b.es === 0 ? 0 : 1,                       // EMERGENCY: sound to 0
     ek: b.ek === 0 ? 0 : 1,                       // EMERGENCY: black overlay
     eg: b.eg === 0 ? 0 : 1,                       // EMERGENCY: lock GPU clocks
+    ec: num(b.ec, -1, 100, -1),                   // EMERGENCY: contrast of the external monitors (-1 = leave it)
     ef: b.ef === 0 ? 0 : 1,                       // EMERGENCY: fans off
     k: Array.isArray(b.k) ? [...new Set(b.k.filter((x) => PC_KEYS.includes(x)))] : [],   // keys to press once
   };
 }
-const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';fm:' + c.fm + ';fs:' + c.fs + ';bm:' + c.bm + ';mb:' + c.mb + ';mc:' + c.mc + ';es:' + c.es + ';ek:' + c.ek + ';e:' + c.e + ';eg:' + c.eg + ';ef:' + c.ef + ';k:' + c.k.join(',');
+const pcLine = (c) => 'a:' + c.a + ';co:' + c.co + ';c:' + c.c + ';f:' + c.f + ';t:' + c.t + ';b:' + c.b + ';fm:' + c.fm + ';fs:' + c.fs + ';bm:' + c.bm + ';mb:' + c.mb + ';mc:' + c.mc + ';es:' + c.es + ';ek:' + c.ek + ';e:' + c.e + ';ec:' + c.ec + ';eg:' + c.eg + ';ef:' + c.ef + ';k:' + c.k.join(',');
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
@@ -1225,7 +1226,7 @@ PcTele() {
 
 ; carries out one command from the phone and shows the bar at the bottom of the screen
 PcApply(cmd, recv) {
-    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcBlack, pcSeq, pcSafeSeq, pcMonScanAt
+    global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd, pcBlack, pcSeq, pcSafeSeq, pcMonScanAt, pcMons
     o := {}
     for i, part in StrSplit(cmd, ";") {
         p := InStr(part, ":")
@@ -1239,6 +1240,18 @@ PcApply(cmd, recv) {
         if (ec < 1 || ec > 100)
             ec := 100
         PcEmergency(ec, (o.eg = "1") ? 1 : 0, (o.ef = "0") ? 0 : 1, (o.es = "0") ? 0 : 1, (o.ek = "0") ? 0 : 1)
+        ecc := o.ec + 0
+        if (o.ec != "" && ecc >= 0 && ecc <= 100) {       ; contrast of every external monitor (SAFE puts it back)
+            ctl := []
+            if (IsObject(pcMons)) {
+                for idx, mo in pcMons {
+                    if (mo.k = "x")
+                        ctl.Push(mo.i)
+                }
+            }
+            for idx, mi in ctl
+                PcMonSetCt(mi, ecc)
+        }
         PcShow(head, "EMERGENCY:  " . (o.ek = "0" ? "" : "black screen  /  ") . (o.es = "0" ? "" : "sound 0  /  ") . (o.ef = "0" ? "" : "fan speed 0  /  ") . (ec < 100 ? "CPU " . ec . "%  /  " : "") . (o.eg = "1" ? "GPU lowest" : ""), "8B1A1A")
         return
     }
