@@ -1320,14 +1320,12 @@ PcApply(cmd, recv) {
         } else if (!bm && pcBlack) {
             PcBlackOff()
             todo .= "black screen OFF   "
-            if (o.mb = "" && PcMonDimmed()) {     ; the screens that were made darker come back too (unless you set them by hand in the same send)
-                PcMonRestore()
-                todo .= "screens back to normal brightness   "
-            }
         }
     }
-    if (o.bm != "" && bm = 0)                    ; "All normal": every single-screen black cover comes off too
-        PcMonUncoverAll()
+    if (o.bm != "" && bm = 0) {                  ; "All normal": every darkened screen and every single-screen cover goes back to normal (also when the whole-PC black mode was already off)
+        PcMonRestore()
+        todo .= "all screens back to normal   "
+    }
     if (o.mb != "") {                             ; brightness of single screens: "1=30,2=0"
         for ix, pair in StrSplit(o.mb, ",") {
             qq := InStr(pair, "=")
