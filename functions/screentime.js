@@ -1239,7 +1239,7 @@ PcApply(cmd, recv) {
         ec := o.e + 0
         if (ec < 1 || ec > 100)
             ec := 100
-        PcEmergency(ec, (o.eg = "1") ? 1 : 0, (o.ef = "0") ? 0 : 1, (o.es = "0") ? 0 : 1, (o.ek = "0") ? 0 : 1)
+        PcEmergency(ec, (o.eg = "1") ? 1 : 0, (o.ef = "0") ? 0 : 1, 0, (o.ek = "0") ? 0 : 1)
         ecc := o.ec + 0
         if (o.ec != "" && ecc >= 0 && ecc <= 100) {       ; contrast of every external monitor (SAFE puts it back)
             ctl := []
@@ -1252,6 +1252,8 @@ PcApply(cmd, recv) {
             for idx, mi in ctl
                 PcMonSetCt(mi, ecc)
         }
+        if (o.es != "0")
+            PcMuteOn()                            ; 5) everything else: sound to 0
         PcShow(head, "EMERGENCY:  " . (o.ek = "0" ? "" : "black screen  /  ") . (o.es = "0" ? "" : "sound 0  /  ") . (o.ef = "0" ? "" : "fan speed 0  /  ") . (ec < 100 ? "CPU " . ec . "%  /  " : "") . (o.eg = "1" ? "GPU lowest" : ""), "8B1A1A")
         return
     }
@@ -1397,26 +1399,28 @@ PcApply(cmd, recv) {
 PcEmergency(ec := 100, eg := 0, ef := 1, es := 1, ek := 1) {
     global pcCapOn, pcCap, pcFans, pcThresh, pcEm, pcFanMan, pcFanSpd
     ; all of these are switched ON (never toggled): it does not matter whether any of them was already on
-    if (ek)
-        PcBlackOn()                               ; 1) black over every screen + cursor hidden, instantly
-    if (es)
-        PcMuteOn()                                ; 2) sound to 0
-    if (ef) {                                     ; 3) fan speed 0 (the fans still start by themselves when it gets hot)
+    ; order: 1) fans  2) black screen  3) CPU + GPU  4) brightness (the phone adds contrast, then sound)  - the quick steps run at top priority so a busy CPU can not slow them down
+    Process, Priority, , Realtime
+    if (ef) {                                     ; 1) fan speed 0 (the fans still start by themselves when it gets hot)
+        PcSetMode(2)                              ; ASUS "Silent" mode first: the firmware itself then runs cooler and quieter and keeps lower power limits, so the fans have less reason to wake up
         PcFanSpeed(0)
         pcFanMan := 1
         pcFanSpd := 0
         pcFans := 0
     }
-    if (ec < 100) {                               ; optional: CPU limit
+    if (ek)
+        PcBlackOn()                               ; 2) black over every screen + cursor hidden, instantly
+    if (ec < 100) {                               ; 3) optional: CPU limit
         PcSetCpuMax(ec)
         pcCapOn := 1
         pcCap := ec
     }
     if (eg)
         PcGpuLock(1)
-    if (ek)
-        PcMonDimAll()                             ; every screen to its lowest brightness (last, it can be slow)
     pcEm := 1
+    Process, Priority, , High
+    if (ek)
+        PcMonDimAll()                             ; 4) every screen to its lowest brightness (slowest step, so it is last)
 }
 
 ; ---------- black overlay on every screen + hidden mouse cursor (same as BLACK_F2.ahk) ----------
@@ -2100,7 +2104,7 @@ PcSetCpuMax(pct) {
     cmds .= "|powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5"
     cmds .= "|powercfg /setactive SCHEME_CURRENT"
     Loop, Parse, cmds, |
-        RunWait, %ComSpec% /c %A_LoopField%, , Hide
+        RunWait, %ComSpec% /c start "" /b /wait /realtime %A_LoopField%, , Hide
 }
 
 ; best effort: lock / unlock the NVIDIA GPU clocks (ignored when nvidia-smi is missing or the driver says no)
@@ -2108,13 +2112,17 @@ PcGpuLock(on) {
     global pcGpu
     nv := NvPath()
     if (nv != "") {
+        q := Chr(34)
+        pre := ComSpec . " /c start " . q . q . " /b /wait /realtime "
         if (on)
-            cmd := ComSpec . " /c " . nv . " -lgc 210,300"
+            cmd := pre . nv . " -lgc 210,300"
         else
-            cmd := ComSpec . " /c " . nv . " -rgc"
+            cmd := pre . nv . " -rgc"
         RunWait, %cmd%,, Hide
-        if (!on)
-            RunWait, %ComSpec% /c %nv% -rmc,, Hide
+        if (!on) {
+            cmd2 := pre . nv . " -rmc"
+            RunWait, %cmd2%,, Hide
+        }
     }
     pcGpu := on ? 1 : 0
 }
