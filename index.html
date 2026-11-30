@@ -15807,14 +15807,16 @@ body.night-mode .pcr-mini.dark { background: #2c2c2e; border-color: #3a3a3c; }
 @keyframes pcrShim { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 @media (prefers-reduced-motion: reduce) { .pcr-fb i { animation: none !important; } }
 /* the two stops of the brightness slider: 0% = black, and the lowest normal brightness */
-.pcr-bscale { position: relative; height: 30px; margin: 0 0 2px; }
-.pcr-bscale i { position: absolute; top: 2px; border-radius: 50%; }
-.pcr-bscale i.z { left: 6px; width: 12px; height: 12px; background: #000; box-shadow: 0 0 0 2px var(--pcr-card), 0 0 0 3px #8e8e93; }
-.pcr-bscale i.l { left: calc(16px + (100% - 32px) * .12 - 1px); top: 0; width: 2px; height: 16px; border-radius: 1px; background: #8e8e93; }
-.pcr-bscale span { position: absolute; top: 17px; line-height: 12px; font-size: 9.5px; font-weight: 800; color: var(--pcr-mut); white-space: nowrap; }
-.pcr-bscale .zt { left: 1px; }
+.pcr-bscale { position: relative; height: 18px; margin: 0 0 2px; }
+/* the two stops sit ON the bar, exactly where the round handle's centre is when it is at 0% (black) and at the hold point */
+.pcr-track .pcr-dz, .pcr-track .pcr-dl { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none; z-index: 1; }
+.pcr-track .pcr-dz { left: 16px; background: #000; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #8e8e93; }
+.pcr-track .pcr-dl { left: calc(16px + (100% - 32px) * .12); background: #8e8e93; box-shadow: 0 0 0 2px #fff; }
+.pcr-track.hz .pcr-dz, .pcr-track.hl .pcr-dl { opacity: 0; }
+.pcr-track.on .pcr-dz { background: #ff2d55; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #ff2d55; }
+.pcr-bscale span { position: absolute; top: 3px; line-height: 12px; font-size: 9.5px; font-weight: 800; color: var(--pcr-mut); white-space: nowrap; }
+.pcr-bscale .zt { left: 16px; transform: translateX(-50%); }
 .pcr-bscale .lt { left: calc(16px + (100% - 32px) * .12); transform: translateX(-50%); }
-.pcr-bscale.on i.z { background: #ff2d55; box-shadow: 0 0 0 2px var(--pcr-card), 0 0 0 3px #ff2d55; }
 .pcr-bscale.on .zt { color: #ff2d55; }
 /* no descriptions: only the main parts */
 .pcr-note, .pcr-sub, .pcr-mon-note, .pcr-mini small, .pcr-key span, .pcr-scale, #pcrCardFi .pcr-h, #pcrCardEm .pcr-h .pcr-mut { display: none !important; }
@@ -16027,8 +16029,8 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     var row = document.createElement('div'); row.className = 'pcr-mon';
     row.innerHTML = '<div class="pcr-mon-top"><svg class="pcr-mi" viewBox="0 0 48 40" aria-hidden="true"><rect class="fr" x="2" y="2" width="44" height="28" rx="4"/><rect class="gl" x="6" y="6" width="36" height="20" rx="2"/><g class="fish"><g class="f1"><path d="M0 0c2-3 5-3 7 0c-2 3-5 3-7 0zM6.5 0l3-2.6v5.2z"/></g><g class="f2"><path d="M0 0c2-2.4 4-2.4 5.6 0c-1.6 2.4-3.6 2.4-5.6 0zM5.2 0l2.4-2v4z"/></g></g><path class="st" d="M16 36h16M24 30v6"/><g class="spin"><circle cx="39" cy="31" r="7.5" class="sb"/><circle cx="39" cy="31" r="4.6" class="sr"/></g></svg><div class="pcr-mon-name"><b></b><span></span></div><div class="pcr-mon-val">&ndash;</div></div>'
       + '<div class="pcr-line"><span>Full black</span><label class="pcr-sw"><input type="checkbox"><i></i></label></div>'
-      + '<div class="pcr-track"><input type="range" class="pcr-range" min="0" max="100" step="1" value="100"><div class="pcr-fb"><i class="a"><svg viewBox="0 0 14 8" width="26" height="15"><path d="M0.6 4c1.6-2.8 4.4-2.8 6.2 0c-1.8 2.8-4.6 2.8-6.2 0zM6.4 4l2.6-2.4v4.8z" transform="translate(2.4 0)"/></svg></i><i class="b"><svg viewBox="0 0 14 8" width="26" height="15"><path d="M0.6 4c1.6-2.8 4.4-2.8 6.2 0c-1.8 2.8-4.6 2.8-6.2 0zM6.4 4l2.6-2.4v4.8z" transform="translate(2.4 0)"/></svg></i><i class="c"><svg viewBox="0 0 14 8" width="26" height="15"><path d="M0.6 4c1.6-2.8 4.4-2.8 6.2 0c-1.8 2.8-4.6 2.8-6.2 0zM6.4 4l2.6-2.4v4.8z" transform="translate(2.4 0)"/></svg></i></div></div>'
-      + '<div class="pcr-bscale"><i class="z"></i><i class="l"></i><span class="zt">BLACK</span><span class="lt">lowest</span></div>'
+      + '<div class="pcr-track"><input type="range" class="pcr-range" min="0" max="100" step="1" value="100"><i class="pcr-dz"></i><i class="pcr-dl"></i><div class="pcr-fb"><i class="a"><svg viewBox="0 0 14 8" width="26" height="15"><path d="M0.6 4c1.6-2.8 4.4-2.8 6.2 0c-1.8 2.8-4.6 2.8-6.2 0zM6.4 4l2.6-2.4v4.8z" transform="translate(2.4 0)"/></svg></i><i class="b"><svg viewBox="0 0 14 8" width="26" height="15"><path d="M0.6 4c1.6-2.8 4.4-2.8 6.2 0c-1.8 2.8-4.6 2.8-6.2 0zM6.4 4l2.6-2.4v4.8z" transform="translate(2.4 0)"/></svg></i><i class="c"><svg viewBox="0 0 14 8" width="26" height="15"><path d="M0.6 4c1.6-2.8 4.4-2.8 6.2 0c-1.8 2.8-4.6 2.8-6.2 0zM6.4 4l2.6-2.4v4.8z" transform="translate(2.4 0)"/></svg></i></div></div>'
+      + '<div class="pcr-bscale"><span class="zt">BLACK</span><span class="lt">lowest</span></div>'
       + '<div class="pcr-rs pcr-ct"><div class="pcr-line"><span>Contrast</span><b class="pcr-ctv">&ndash;</b></div><input type="range" class="pcr-range pcr-ctr" min="0" max="100" step="1" value="50"></div>'
       + '<div class="pcr-note pcr-mon-note"></div>';
     var sw = row.querySelector('input[type=checkbox]'), rg = row.querySelector('input[type=range]'), key = 'm' + m.i;
@@ -16054,7 +16056,7 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
     var rg = row.querySelector('input[type=range]'), sw = row.querySelector('input[type=checkbox]');
     row.querySelector('.pcr-mon-name b').textContent = 'Screen ' + m.i + ' \u00b7 ' + (m.k === 'l' ? 'laptop screen' : m.k === 'x' ? 'external monitor' : 'screen');
     row.querySelector('.pcr-mon-name span').textContent = m.w + '\u00d7' + m.h + (m.p ? ' \u00b7 main screen' : '');
-    setText(row.querySelector('.pcr-mon-val'), can ? (v <= 0 ? 'BLACK' : v + '%') : '\u2013'); row.querySelector('.pcr-bscale').classList.toggle('on', can && v <= 0);
+    setText(row.querySelector('.pcr-mon-val'), can ? (v <= 0 ? 'BLACK' : v + '%') : '\u2013'); row.querySelector('.pcr-bscale').classList.toggle('on', can && v <= 0); (function (tk) { tk.classList.toggle('on', can && v <= 0); tk.classList.toggle('hz', v <= 1); tk.classList.toggle('hl', v >= LOW - 2 && v <= LOW + 2); })(row.querySelector('.pcr-track'));
     rg.disabled = !can; sw.disabled = !can;
     if (can) { setRange(rg, v, 0, 100); sw.checked = v <= 0; }
     var cm = monCur(m.i), hasCt = !!(cm && cm.k === 'x' && cm.ct >= 0), ckey = 'ct' + m.i, cv = draft[ckey];
@@ -16400,7 +16402,9 @@ body.pcr-lock { position: fixed; left: 0; right: 0; width: 100%; }
   $('pcrBmNorm').addEventListener('click', function () {      // black mode OFF, nothing else
     draft.bm = 0; touched.bm = true;      // black mode off, and every screen that was covered black comes back (to the brightness it had); nothing else is touched
     monList().forEach(function (m) {
-      if (m.k !== '-' && (m.c || m.b <= 0 || draft['m' + m.i] <= 0)) { draft['m' + m.i] = m.o >= 0 ? m.o : (mon.prev[m.i] > 0 ? mon.prev[m.i] : 100); touched['m' + m.i] = true; }
+      if (m.k === '-') return;
+      if (m.o >= 0) { draft['m' + m.i] = m.o; touched['m' + m.i] = true; }
+      else if (m.c || m.b <= 0 || draft['m' + m.i] <= 0) { draft['m' + m.i] = mon.prev[m.i] > 0 ? mon.prev[m.i] : 100; touched['m' + m.i] = true; }
     });
     allNormal = true; draft.bm = 0;
     render(); doSend();
