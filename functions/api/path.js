@@ -1787,19 +1787,10 @@ function todayInTZ(timeZone) {
   return { y: parseInt(map.year), mo: parseInt(map.month), d: parseInt(map.day) };
 }
 
-// A reminder's text may carry a link (the Ads site writes "... open and post: https://reklamos.pages.dev/?post=1").
-// The link is taken out of the notification text and sent as payload.url so tapping the notification can open it.
-// The "Furlota-day:..." tag the Ads site adds to find its own reminders again is hidden from the notification too.
-function splitLink(desc) {
-  const s = String(desc || '');
-  const m = s.match(/https?:\/\/[^\s]+/);
-  const url = m ? m[0] : '';
-  const text = s.replace(url, '')
-    .replace(/Furlota-day:\S+\s*(\[[^\]]*\])?\s*/, '')
-    .replace(/\s*[·–-]?\s*(open and post|atidarykite ir paskelbkite):?\s*$/i, '')
-    .trim();
-  return { text, url };
-}
+// Reminders made by the Ads site (reklamos.pages.dev) have the video name as their title, followed by two invisible
+// characters (U+2063 U+2063) that mark them. Tapping their notification opens the Ads site so it can offer to post.
+const ADS_MARK = '\u2063\u2063';
+const ADS_URL = 'https://reklamos.pages.dev/?post=1';
 
 async function sendPush(sub, payloadObj, env) {
   const body = await encryptPayload(JSON.stringify(payloadObj), sub.p256dh, sub.auth);
@@ -1887,15 +1878,12 @@ async function onRequestGet({ env }) {
     for (const ev of toSend) {
       const payload = ev.isAuto
         ? { title: 'Tomorrow: ' + (ev.type || 'Test'), body: ev.description || ev.dateKey }
-        : (() => {
-        const sp = splitLink(ev.description);
-        const pl = {
-          title: ev.type || 'Reminder',
-          body: sp.text ? `${ev.timeLabel} — ${sp.text}` : ev.timeLabel,
-        };
-        if (sp.url) pl.url = sp.url;
-        return pl;
-      })();
+        : String(ev.type || '').endsWith(ADS_MARK)
+        ? { title: '🚀 ' + String(ev.type).slice(0, -ADS_MARK.length), body: 'Tap to post', url: ADS_URL }
+        : {
+        title: ev.type || 'Reminder',
+        body: ev.description ? `${ev.timeLabel} — ${ev.description}` : ev.timeLabel,
+      };
       for (const sub of subs) {
         try {
           const res = await sendPush(sub, payload, env);
